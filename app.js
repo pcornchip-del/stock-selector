@@ -480,12 +480,18 @@ function renderValueChain() {
 
 /* ---------- Dashboard Core ---------- */
 function applyStaticModeUI() {
-  ["btnMobileInfo", "btnSyncNew", "btnReaggregate", "btnMobileSync", "btnSyncNewInTab", "btnFetchYoutubeNow"].forEach(
-    (id) => {
-      const el = document.getElementById(id);
-      if (el) el.style.display = "none";
-    }
-  );
+  [
+    "btnMobileInfo",
+    "btnSyncNew",
+    "btnPublishGithub",
+    "btnReaggregate",
+    "btnMobileSync",
+    "btnSyncNewInTab",
+    "btnFetchYoutubeNow",
+  ].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = "none";
+  });
   const ytGrid = document.getElementById("youtubeGrid");
   if (ytGrid && state.payload?.managers_config) {
     ytGrid.innerHTML = state.payload.managers_config
@@ -940,6 +946,29 @@ document.querySelectorAll("#signalChips .chip").forEach((chip) => {
     state.filterSignal = chip.dataset.filter;
     renderStockTable();
   });
+});
+
+document.getElementById("btnPublishGithub").addEventListener("click", async () => {
+  const btn = document.getElementById("btnPublishGithub");
+  btn.disabled = true;
+  btn.textContent = "⏳ 배포 중...";
+  try {
+    const res = await fetch("/api/publish-github", { method: "POST" });
+    const data = await res.json();
+    if (data.ok) {
+      const upd = data.updated?.length ? `${data.updated.length}개 파일 반영` : "변경 없음(최신)";
+      showToast(`🚀 모바일 웹 배포 완료! (${upd}) — 약 1분 뒤 폰에 반영`);
+    } else if (data.token_missing) {
+      showToast("⚠️ config/github_token.txt에 GitHub 토큰을 먼저 넣어주세요.");
+    } else {
+      showToast(`배포 오류: ${JSON.stringify(data.errors || data.error)}`);
+    }
+  } catch (err) {
+    showToast(`배포 실패: ${err.message}`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "🚀 모바일 웹 배포";
+  }
 });
 
 document.getElementById("btnReaggregate").addEventListener("click", async () => {
