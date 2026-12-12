@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0b0f17" />
+  <title>5인 매니저 종목선정기</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+
+  <!-- Mobile Sticky Header -->
+  <div class="mobile-header">
+    <button class="btn btn-secondary btn-sm" id="btnOpenMobileCal">📅 <span id="mobileCalLabel">캘린더</span> ▾</button>
+    <div class="mobile-header-right">
+      <button class="btn btn-secondary btn-sm" id="btnMobileTheme">☀️/🌙</button>
+      <button class="btn btn-accent btn-sm" id="btnMobileSync">수집</button>
+    </div>
+  </div>
+
+  <div class="layout-root">
+    <!-- Left Sidebar: Calendar & Briefing Navigator -->
+    <aside class="left-sidebar" id="leftSidebar">
+      <div class="sidebar-brand">
+        <div class="brand-badge">5M</div>
+        <div style="flex:1;">
+          <div class="sidebar-title">종목선정기</div>
+          <div class="sidebar-sub">5인 매니저 교차검증</div>
+        </div>
+        <button class="mobile-close-btn" id="btnCloseMobileCal" aria-label="캘린더 닫기">✕</button>
+      </div>
+
+      <div class="calendar-card">
+        <div class="cal-header">
+          <button class="cal-nav-btn" id="calPrev" title="이전 달">◀</button>
+          <strong id="calMonthLabel">2026년 12월</strong>
+          <button class="cal-nav-btn" id="calNext" title="다음 달">▶</button>
+        </div>
+        <div class="cal-weekdays">
+          <span class="sun-label">일</span>
+          <span>월</span>
+          <span>화</span>
+          <span>수</span>
+          <span>목</span>
+          <span>금</span>
+          <span class="sat-label">토</span>
+        </div>
+        <div class="cal-grid" id="calGrid"></div>
+        <div class="cal-legend">
+          <span><i class="dot dot-daily"></i> 일간 브리핑</span>
+          <span><i class="dot dot-weekly"></i> 일요일 주간 브리핑</span>
+        </div>
+      </div>
+
+      <div class="cal-selected-box" id="calSelectedBox">
+        <div class="cal-sel-label">선택된 날짜</div>
+        <div class="cal-sel-date" id="calSelDate">-</div>
+        <div class="cal-sel-desc" id="calSelDesc">날짜를 누르면 브리핑이 열립니다.</div>
+      </div>
+
+      <div class="quick-dates-box">
+        <div class="cal-sel-label">최근 브리핑 바로가기</div>
+        <div class="quick-dates-list" id="quickDatesList"></div>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="main-area">
+      <!-- Top Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1>5인 매니저 종목선정기</h1>
+          <p class="subtitle">김준호 · 최현덕 · 이창원 · 김태윤 · 신광섭 통합 대시보드</p>
+        </div>
+        <div class="topbar-actions">
+          <div class="kpi-strip" id="kpiStrip"></div>
+          <div class="theme-switch" role="group" aria-label="배경 테마 선택">
+            <button class="theme-btn" id="btnThemeLight" data-theme="light">☀️ 화이트</button>
+            <button class="theme-btn active" id="btnThemeDark" data-theme="dark">🌙 다크</button>
+          </div>
+          <button class="btn btn-secondary" id="btnMobileInfo">📱 모바일 접속</button>
+          <button class="btn btn-secondary" id="btnYoutube">유튜브 최신영상</button>
+          <button class="btn btn-accent" id="btnSyncNew">신규 방송 수집</button>
+          <button class="btn btn-primary" id="btnReaggregate">캐시 재집계</button>
+        </div>
+      </header>
+
+      <!-- Market Thermometer -->
+      <section class="thermometer-section" id="thermometerSection">
+        <div class="section-header">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <h2>시장 체온계 & 리스크 브레이크</h2>
+            <span class="badge badge-blue" id="thermoDateBadge">최신 기준</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div class="stance-bar-wrap" id="stanceBarWrap"></div>
+            <button class="btn btn-secondary btn-sm" id="btnToggleThermo">▲ 접기</button>
+          </div>
+        </div>
+        <div id="thermoCollapsible">
+          <div class="risk-banner" id="riskBanner"></div>
+          <div class="manager-grid" id="managerGrid"></div>
+        </div>
+      </section>
+
+      <!-- Main Navigation Tabs -->
+      <nav class="tabs" id="mainTabs">
+        <button class="tab active" data-tab="briefing">일간 / 주간 브리핑</button>
+        <button class="tab" data-tab="stocks">종목 교차 매트릭스</button>
+        <button class="tab" data-tab="valuechain">강세 섹터 밸류체인</button>
+        <button class="tab" data-tab="events">차주 핵심 일정</button>
+        <button class="tab" data-tab="rules">매니저별 규칙·경고</button>
+        <button class="tab" data-tab="youtube">유튜브 5인 재생목록</button>
+      </nav>
+
+      <!-- Tab 1: Daily / Weekly Briefing (Rich Markdown) -->
+      <section class="tab-panel active" id="panel-briefing">
+        <div class="briefing-card">
+          <div class="briefing-header">
+            <div class="briefing-header-left">
+              <span class="badge badge-blue" id="briefingKindBadge">주간 통합 브리핑</span>
+              <span class="briefing-meta" id="briefingMeta"></span>
+            </div>
+            <div class="briefing-header-hint">좌측 캘린더에서 날짜(일간) 또는 일요일(주간)을 선택하세요</div>
+          </div>
+          <article class="md-report" id="briefingBody"></article>
+        </div>
+      </section>
+
+      <!-- Tab 2: Stocks Cross-Matrix -->
+      <section class="tab-panel" id="panel-stocks">
+        <div class="controls-bar">
+          <input type="search" id="stockSearch" class="search-input" placeholder="종목명, 섹터, 근거 키워드 검색..." />
+          <select id="sectorFilter" class="select-input">
+            <option value="all">전체 섹터</option>
+          </select>
+          <div class="chip-group" id="signalChips">
+            <button class="chip active" data-filter="multi">2인+ 교차</button>
+            <button class="chip" data-filter="all">전체 종목</button>
+            <button class="chip" data-filter="strong_consensus">🟢 강한 합의</button>
+            <button class="chip" data-filter="mixed_take_profit">🟡 분할/익절</button>
+            <button class="chip" data-filter="conflict_or_avoid">🔴 충돌/경계</button>
+          </div>
+        </div>
+
+        <div class="workspace-split">
+          <div class="table-card">
+            <table class="matrix-table">
+              <thead>
+                <tr>
+                  <th>종목</th>
+                  <th>섹터</th>
+                  <th class="num">점수</th>
+                  <th>시그널</th>
+                  <th>김준호</th>
+                  <th>최현덕</th>
+                  <th>이창원</th>
+                  <th>김태윤</th>
+                  <th>신광섭</th>
+                </tr>
+              </thead>
+              <tbody id="stockTableBody"></tbody>
+            </table>
+          </div>
+
+          <aside class="detail-drawer" id="stockDetail">
+            <div class="detail-empty">
+              <p>좌측 표에서 종목을 클릭하면<br />5인 매니저별 근거와 가격 타점을 비교합니다.</p>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- Tab: Value Chain Map -->
+      <section class="tab-panel" id="panel-valuechain">
+        <div class="vc-topbar">
+          <div class="vc-sector-pills" id="vcSectorPills"></div>
+          <div class="vc-legend" id="vcLegend"></div>
+        </div>
+        <div class="vc-summary-banner" id="vcSummaryBanner"></div>
+        <div class="vc-canvas" id="vcCanvas"></div>
+      </section>
+
+      <!-- Tab 3: Upcoming Events -->
+      <section class="tab-panel" id="panel-events">
+        <div class="events-grid" id="eventsGrid"></div>
+      </section>
+
+      <!-- Tab 4: Rules & Warnings -->
+      <section class="tab-panel" id="panel-rules">
+        <div class="rules-grid" id="rulesGrid"></div>
+      </section>
+
+      <!-- Tab 5: YouTube Live RSS -->
+      <section class="tab-panel" id="panel-youtube">
+        <div class="yt-toolbar">
+          <p class="muted">5인 재생목록의 YouTube RSS를 실시간 조회하고, 미수집 방송의 한국어 자막을 자동 수집합니다.</p>
+          <div style="display:flex;gap:8px;">
+            <button class="btn btn-accent" id="btnSyncNewInTab">신규 방송 자동 수집 (최근 7일)</button>
+            <button class="btn btn-primary" id="btnFetchYoutubeNow">재생목록 새로고침</button>
+          </div>
+        </div>
+        <div class="sync-report-box" id="syncReportBox" style="display:none;"></div>
+        <div class="yt-grid" id="youtubeGrid">
+          <div class="empty-box">상단의 <strong>유튜브 최신영상</strong> 또는 <strong>지금 새로고침</strong> 버튼을 눌러 5인 최신 방송 목록을 불러오세요.</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Mobile Bottom Navigation Bar -->
+  <nav class="mobile-bottom-nav" id="mobileBottomNav">
+    <button class="mb-nav-btn active" data-tab="briefing"><span>📰</span><em>브리핑</em></button>
+    <button class="mb-nav-btn" data-tab="stocks"><span>📊</span><em>종목</em></button>
+    <button class="mb-nav-btn" data-tab="valuechain"><span>🔗</span><em>밸류체인</em></button>
+    <button class="mb-nav-btn" data-tab="events"><span>📅</span><em>일정</em></button>
+    <button class="mb-nav-btn" data-tab="youtube"><span>▶️</span><em>유튜브</em></button>
+  </nav>
+
+  <!-- Mobile Access Modal -->
+  <div class="modal-overlay" id="mobileModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>📱 모바일(스마트폰) 접속 안내</h3>
+        <button class="mobile-close-btn" id="btnCloseMobileModal" style="display:inline-flex;">✕</button>
+      </div>
+      <p class="muted" style="margin-bottom:12px;">PC와 <strong>같은 Wi-Fi</strong>에 연결된 스마트폰 브라우저에서 아래 주소를 입력하면 바로 확인할 수 있습니다.</p>
+      <div class="mobile-url-box">
+        <code id="mobileUrlText">불러오는 중...</code>
+        <button class="btn btn-primary btn-sm" id="btnCopyMobileUrl">주소 복사</button>
+      </div>
+      <ul class="mobile-tips">
+        <li>iPhone Safari: <strong>공유 → 홈 화면에 추가</strong>를 누르면 앱처럼 전체화면으로 실행됩니다.</li>
+        <li>Android Chrome: <strong>우측 상단 ⋮ → 홈 화면에 추가</strong>로 앱 아이콘을 만들 수 있습니다.</li>
+        <li>접속이 안 될 경우 Windows 방화벽에서 <strong>Python / 8012 포트</strong> 허용을 확인해 주세요.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="./app.js"></script>
+</body>
+</html>
