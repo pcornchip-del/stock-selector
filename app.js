@@ -30,7 +30,12 @@ let state = {
   valueChains: null,
   staticBundle: null,
   isStaticMode: false,
-  activeVcSector: "robot",
+  activeVcSector: "all",
+  vcViewMode: "map",
+  vcSearch: "",
+  vcQuotes: {},
+  vcNewsCache: {},
+  vcOpenNews: {},
   filterSignal: "multi",
   filterSector: "all",
   search: "",
@@ -580,7 +585,7 @@ function enhanceBriefingStockLinks(container) {
   });
 }
 
-/* ---------- Value Chain Map ---------- */
+/* ---------- Value Chain & Sector Map (009 고잉 스타일 통합) ---------- */
 async function loadValueChains() {
   if (state.isStaticMode && state.staticBundle) {
     state.valueChains = state.staticBundle.value_chains;
@@ -592,38 +597,199 @@ async function loadValueChains() {
   renderValueChain();
 }
 
+function getVcRoleRank(role) {
+  if (role === "leader") return 0;
+  if (role === "sub_leader") return 1;
+  return 2;
+}
+
+function getVcSectorLiveLeaders(sec) {
+  const names = [];
+  (sec.sub_sectors || []).forEach((sub) => {
+    (sub.stocks || []).forEach((st) => {
+      if (st.name && !names.includes(st.name)) names.push(st.name);
+    });
+  });
+  const scored = names
+    .map((name) => {
+      const q = state.vcQuotes[name];
+      if (!q || typeof q.leader_score !== "number") return null;
+      return { name, score: q.leader_score, ratio: q.ratio, ratio_str: q.ratio_str, tv_eok: q.tv_eok || 0 };
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.score - a.score);
+  const rankMap = {};
+  const top3 = scored.slice(0, 3);
+  top3.forEach((it, idx) => {
+    rankMap[it.name] = idx + 1;
+  });
+  return { rankMap, top3 };
+}
+
+function renderVcDiffBanner() {
+  const banner = document.getElementById("vcDiffBanner");
+  if (!banner) return;
+  const diffs = state.valueChains?.diffs || {};
+  const newSecs = diffs.new_sectors || [];
+  const unreg = diffs.unregistered_stocks || [];
+
+  if (!newSecs.length && !unreg.length) {
+    banner.style.display = "none";
+    banner.innerHTML = "";
+    return;
+  }
+
+  const newSecHtml = newSecs.length
+    ? `
+      <div class="vc-diff-row">
+        <span class="vc-diff-label">🆕 신규 섹터 감지 (${newSecs.length})</span>
+        <div class="vc-diff-chips">
+          ${newSecs
+            .map(
+              (ns, idx) => `
+              <button type="button" class="vc-diff-chip" data-add-new-sector="${idx}" title="${escapeHtml(ns.thesis || "")}">
+                <strong>${escapeHtml(ns.sector)}</strong>
+                <span class="muted">(${ns.managers.join("·")} · ${ns.stocks.length}종목)</span>
+                ${state.isStaticMode ? "" : `<span class="diff-add-tag">＋ 추가</span>`}
+              </button>
+            `
+            )
+            .join("")}
+        </div>
+      </div>
+    `
+    : "";
+
+  const unregHtml = unreg.length
+    ? `
+      <div class="vc-diff-row">
+        <span class="vc-diff-label">💡 미등록 종목 (${unreg.length})</span>
+        <div class="vc-diff-chips">
+          ${unreg
+            .slice(0, 14)
+            .map(
+              (us, idx) => `
+              <button type="button" class="vc-diff-chip" data-quick-add-stock="${idx}" title="${escapeHtml(us.sector_name)} · ${escapeHtml(us.desc || "")}">
+                <span>${escapeHtml(us.name)}</span>
+                <span class="muted">${escapeHtml(us.sector_name.replace(/^[^\w가-힣]+/, "").slice(0, 10))}</span>
+                ${state.isStaticMode ? "" : `<span class="diff-add-tag">＋ 편입</span>`}
+              </button>
+            `
+            )
+            .join("")}
+        </div>
+      </div>
+    `
+    : "";
+
+  banner.style.display = "flex";
+  banner.innerHTML = `
+    <div class="vc-diff-head">
+      <span class="vc-diff-title">🔔 5인 매니저 최신 방송 대비 지도 미반영 항목 감지</span>
+      <span class="muted" style="font-size:11.5px;">클릭하면 바로 섹터 지도에 반영할 수 있습니다</span>
+    </div>
+    ${newSecHtml}
+    ${unregHtml}
+  `;
+
+  if (!state.isStaticMode) {
+    banner.querySelectorAll("[data-add-new-sector]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const ns = newSecs[Number(btn.dataset.addNewSector)];
+        if (!ns) return;
+        const prefill = {
+          id: "",
+          name: `✨ ${ns.sector}`,
+          badge: `${ns.managers.join("·")} 신규 감지`,
+          summary: ns.thesis || `${ns.sector} 신규 강세 섹터`,
+          keywords: [ns.sector],
+          sub_sectors: [
+            {
+              id: "main",
+              name: "핵심 주도군",
+              issue: ns.thesis || `${ns.sector} 주요 이슈`,
+              news_query: ns.sector,
+              stocks: (ns.stocks || []).map((st, i) => ({
+                name: st.name,
+                role: i === 0 ? "leader" : i === 1 ? "sub_leader" : "related",
+                desc: st.desc || "",
+              })),
+            },
+          ],
+        };
+        openVcEditorModal(prefill, true);
+      });
+    });
+
+    banner.querySelectorAll("[data-quick-add-stock]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const us = unreg[Number(btn.dataset.quickAddStock)];
+        if (us) openVcQuickAddModal(us);
+      });
+    });
+  }
+}
+
 function renderValueChain() {
   if (!state.valueChains) return;
   const { legend = [], sectors = [] } = state.valueChains;
   if (!sectors.length) return;
 
+  // 뷰 전환 버튼 상태 동기화
+  document.querySelectorAll("#vcViewSwitch .vc-view-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.vcView === state.vcViewMode);
+  });
+
+  renderVcDiffBanner();
+
   const stockLookup = Object.fromEntries(
     (state.payload?.aggregated?.stocks || []).map((s) => [s.name, s])
   );
 
-  // Legend
-  document.getElementById("vcLegend").innerHTML = legend
-    .map(
-      (l) => `
-      <span class="vc-legend-item">
-        <i class="vc-swatch ${escapeHtml(l.tier)}"></i>
-        <span>${escapeHtml(l.label)}</span>
-      </span>
-    `
-    )
-    .join("");
+  // Legend (트리 뷰에서만 의미가 크므로 트리 뷰일 때 표시, 지도 뷰에서는 역할 범례 표시)
+  const legendEl = document.getElementById("vcLegend");
+  if (state.vcViewMode === "tree") {
+    legendEl.innerHTML = legend
+      .map(
+        (l) => `
+        <span class="vc-legend-item">
+          <i class="vc-swatch ${escapeHtml(l.tier)}"></i>
+          <span>${escapeHtml(l.label)}</span>
+        </span>
+      `
+      )
+      .join("");
+  } else {
+    legendEl.innerHTML = `
+      <span class="vc-legend-item"><span class="vc-role-badge leader">👑 대장</span> <span>섹터 대표 대장주</span></span>
+      <span class="vc-legend-item"><span class="vc-role-badge sub_leader">🥈 부대장</span> <span>핵심 2등주</span></span>
+      <span class="vc-legend-item"><span class="vc-live-rank-badge">🔥당일1등</span> <span>실시간 대장판독</span></span>
+    `;
+  }
+
+  // 트리 뷰인데 activeVcSector가 "all"이면 첫 섹터로 보정
+  if (state.vcViewMode === "tree" && state.activeVcSector === "all") {
+    state.activeVcSector = sectors[0].id;
+  }
 
   // Sector pills
   const pillsEl = document.getElementById("vcSectorPills");
-  pillsEl.innerHTML = sectors
-    .map(
-      (sec) => `
-      <button class="vc-pill ${state.activeVcSector === sec.id ? "active" : ""}" data-vc="${escapeHtml(sec.id)}">
-        ${escapeHtml(sec.name)}
-      </button>
-    `
-    )
-    .join("");
+  const allPillHtml =
+    state.vcViewMode === "map"
+      ? `<button class="vc-pill ${state.activeVcSector === "all" ? "active" : ""}" data-vc="all">🗺️ 전체 섹터 (${sectors.length})</button>`
+      : "";
+
+  pillsEl.innerHTML =
+    allPillHtml +
+    sectors
+      .map(
+        (sec) => `
+        <button class="vc-pill ${state.activeVcSector === sec.id ? "active" : ""}" data-vc="${escapeHtml(sec.id)}">
+          ${escapeHtml(sec.name)}
+        </button>
+      `
+      )
+      .join("");
 
   pillsEl.querySelectorAll("button[data-vc]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -632,14 +798,303 @@ function renderValueChain() {
     });
   });
 
+  if (state.vcViewMode === "map") {
+    renderVcMapView(sectors, stockLookup);
+  } else {
+    renderVcTreeView(sectors, stockLookup);
+  }
+}
+
+function renderVcMapView(sectors, stockLookup) {
+  const summaryBanner = document.getElementById("vcSummaryBanner");
+  const canvas = document.getElementById("vcCanvas");
+  const q = (state.vcSearch || "").trim().toLowerCase();
+  const unregAll = state.valueChains?.diffs?.unregistered_stocks || [];
+
+  const filteredSectors = sectors.filter((sec) => {
+    if (state.activeVcSector !== "all" && sec.id !== state.activeVcSector) return false;
+    if (!q) return true;
+    if ((sec.name || "").toLowerCase().includes(q)) return true;
+    if ((sec.summary || "").toLowerCase().includes(q)) return true;
+    return (sec.sub_sectors || []).some(
+      (sub) =>
+        (sub.name || "").toLowerCase().includes(q) ||
+        (sub.issue || "").toLowerCase().includes(q) ||
+        (sub.stocks || []).some(
+          (st) =>
+            (st.name || "").toLowerCase().includes(q) ||
+            (st.desc || "").toLowerCase().includes(q)
+        )
+    );
+  });
+
+  summaryBanner.style.display = "none";
+
+  if (!filteredSectors.length) {
+    canvas.innerHTML = `<div class="muted" style="padding:28px;text-align:center;">검색 조건에 맞는 섹터나 종목이 없습니다.</div>`;
+    return;
+  }
+
+  const isSingle = filteredSectors.length === 1;
+  canvas.innerHTML = `
+    <div class="vc-map-grid ${isSingle ? "single-col" : ""}">
+      ${filteredSectors
+        .map((sec) => {
+          const { rankMap, top3 } = getVcSectorLiveLeaders(sec);
+          const leaderStripHtml = top3.length
+            ? `
+              <div class="vc-leader-strip">
+                <span class="vc-leader-strip-label">👑 당일 대장판독</span>
+                ${top3
+                  .map((it, idx) => {
+                    const lbl = idx === 0 ? "1등" : idx === 1 ? "2등" : "3등";
+                    const cls = it.ratio > 0 ? "up" : it.ratio < 0 ? "down" : "";
+                    return `
+                      <button type="button" class="vc-leader-mini" data-vc-stock="${escapeHtml(it.name)}" title="거래대금 ${it.tv_eok}억 · 클릭하여 심층 분석">
+                        <strong>${lbl}</strong>
+                        <span>${escapeHtml(it.name)}</span>
+                        <span class="vc-chip-rate ${cls}">${escapeHtml(it.ratio_str)}</span>
+                      </button>
+                    `;
+                  })
+                  .join("")}
+              </div>
+            `
+            : "";
+
+          const subs = sec.sub_sectors || [];
+          const subHtml = subs
+            .map((sub) => {
+              const newsKey = `${sec.id}::${sub.id}`;
+              const isNewsOpen = Boolean(state.vcOpenNews[newsKey]);
+              const cachedNews = state.vcNewsCache[newsKey];
+              const sortedStocks = [...(sub.stocks || [])].sort(
+                (a, b) => getVcRoleRank(a.role) - getVcRoleRank(b.role)
+              );
+
+              const chipsHtml = sortedStocks
+                .map((st) => {
+                  const role = st.role || "related";
+                  const live = stockLookup[st.name];
+                  const liveQ = state.vcQuotes[st.name];
+                  const pInfo = getPriceInfo(live?.ticker || "", st.name);
+                  const liveRank = rankMap[st.name] || 0;
+
+                  const roleBadge =
+                    role === "leader"
+                      ? `<span class="vc-role-badge leader">👑 대장</span>`
+                      : role === "sub_leader"
+                      ? `<span class="vc-role-badge sub_leader">🥈 부대장</span>`
+                      : "";
+
+                  const liveRankBadge =
+                    liveRank === 1 ? `<span class="vc-live-rank-badge">🔥당일1등</span>` : "";
+
+                  let scoreBadge = "";
+                  if (live) {
+                    const isWarn = live.signal === "conflict" || live.signal === "consensus_avoid" || live.score < 0;
+                    const sc = live.score > 0 ? `+${live.score.toFixed(1)}` : live.score.toFixed(1);
+                    scoreBadge = `<span class="vc-5m-tag ${isWarn ? "warn" : ""}">${live.mention_count}인 ${sc}</span>`;
+                  }
+
+                  let rateHtml = "";
+                  if (liveQ) {
+                    const cls = liveQ.ratio > 0 ? "up" : liveQ.ratio < 0 ? "down" : "";
+                    rateHtml = `<span class="vc-chip-rate ${cls}">${escapeHtml(liveQ.ratio_str)}</span>`;
+                  } else if (pInfo && typeof pInfo.change_pct === "number") {
+                    const cls = pInfo.change_pct > 0 ? "up" : pInfo.change_pct < 0 ? "down" : "";
+                    rateHtml = `<span class="vc-chip-rate ${cls}">${formatPct(pInfo.change_pct)}</span>`;
+                  }
+
+                  return `
+                    <button type="button" class="vc-stock-chip role-${escapeHtml(role)}" data-vc-stock="${escapeHtml(st.name)}" title="${escapeHtml(st.desc || st.name)} · 클릭하여 종목 심층 분석">
+                      ${roleBadge}
+                      <span>${escapeHtml(st.name)}</span>
+                      ${liveRankBadge}
+                      ${rateHtml}
+                      ${scoreBadge}
+                    </button>
+                  `;
+                })
+                .join("");
+
+              let newsBoxHtml = "";
+              if (isNewsOpen) {
+                if (cachedNews === "loading") {
+                  newsBoxHtml = `<div class="vc-subsector-news-box"><span class="muted" style="font-size:12px;">📰 최신 이슈 뉴스를 불러오는 중...</span></div>`;
+                } else if (Array.isArray(cachedNews) && cachedNews.length) {
+                  newsBoxHtml = `
+                    <div class="vc-subsector-news-box">
+                      ${cachedNews
+                        .map(
+                          (n) => `
+                          <a href="${escapeHtml(n.url || "#")}" target="_blank" rel="noopener" class="vc-news-item">
+                            <span>• [${escapeHtml(n.stock || "")}] ${escapeHtml(n.title)}</span>
+                            <span class="vc-news-meta">${escapeHtml(n.office || "")} ${escapeHtml((n.datetime || "").slice(5, 16))}</span>
+                          </a>
+                        `
+                        )
+                        .join("")}
+                    </div>
+                  `;
+                } else {
+                  newsBoxHtml = `<div class="vc-subsector-news-box"><span class="muted" style="font-size:12px;">표시할 최신 뉴스가 없습니다.</span></div>`;
+                }
+              }
+
+              const stockNamesCsv = sortedStocks
+                .slice(0, 3)
+                .map((s) => s.name)
+                .join(",");
+
+              return `
+                <div class="vc-subsector-block">
+                  <div class="vc-subsector-head">
+                    <div class="vc-subsector-title-wrap">
+                      <span class="vc-subsector-name">▸ ${escapeHtml(sub.name)}</span>
+                      ${sub.issue ? `<span class="vc-subsector-issue">— ${escapeHtml(sub.issue)}</span>` : ""}
+                    </div>
+                    ${
+                      state.isStaticMode
+                        ? ""
+                        : `<button type="button" class="vc-news-toggle-btn" data-news-key="${escapeHtml(newsKey)}" data-news-query="${escapeHtml(sub.news_query || sub.name)}" data-news-stocks="${escapeHtml(stockNamesCsv)}">
+                            📰 이슈 뉴스 ${isNewsOpen ? "▲" : "▾"}
+                          </button>`
+                    }
+                  </div>
+                  ${newsBoxHtml}
+                  <div class="vc-stock-chips">${chipsHtml}</div>
+                </div>
+              `;
+            })
+            .join("");
+
+          const secUnreg = unregAll.filter((u) => u.sector_id === sec.id);
+          const unregStripHtml =
+            secUnreg.length && !state.isStaticMode
+              ? `
+                <div class="vc-sector-unreg">
+                  <span>💡 미등록 방송 종목:</span>
+                  ${secUnreg
+                    .slice(0, 6)
+                    .map(
+                      (u) => `
+                      <button type="button" class="vc-diff-chip" data-sector-quick-add="${escapeHtml(u.name)}" data-sector-id="${escapeHtml(sec.id)}" data-stock-desc="${escapeHtml(u.desc || "")}">
+                        <span>${escapeHtml(u.name)}</span>
+                        <span class="diff-add-tag">＋ 편입</span>
+                      </button>
+                    `
+                    )
+                    .join("")}
+                </div>
+              `
+              : "";
+
+          return `
+            <article class="vc-sector-card">
+              <div class="vc-sector-card-head">
+                <div style="flex:1;min-width:0;">
+                  <div class="vc-sector-title-row">
+                    <h3 class="vc-sector-title">${escapeHtml(sec.name)}</h3>
+                    ${sec.badge ? `<span class="badge badge-blue">${escapeHtml(sec.badge)}</span>` : ""}
+                  </div>
+                  ${sec.summary ? `<div class="vc-sector-summary">${escapeHtml(sec.summary)}</div>` : ""}
+                </div>
+                <div class="vc-sector-actions">
+                  ${
+                    state.isStaticMode
+                      ? ""
+                      : `<button type="button" class="btn btn-secondary btn-sm" data-edit-vc-sector="${escapeHtml(sec.id)}">✏️ 편집</button>`
+                  }
+                </div>
+              </div>
+              ${leaderStripHtml}
+              <div class="vc-subsector-list">${subHtml || `<div class="muted" style="font-size:12.5px;">세부 종류가 아직 없습니다. [✏️ 편집]을 눌러 추가해 보세요.</div>`}</div>
+              ${unregStripHtml}
+            </article>
+          `;
+        })
+        .join("")}
+    </div>
+  `;
+
+  // 이벤트 바인딩: 종목 심층 분석
+  canvas.querySelectorAll("[data-vc-stock]").forEach((el) => {
+    el.addEventListener("click", () => {
+      const name = el.dataset.vcStock;
+      const sObj = (state.payload?.aggregated?.stocks || []).find((x) => x.name === name);
+      openStockAnalysisModal(name, sObj?.ticker || "", sObj?.sector || "");
+    });
+  });
+
+  // 이벤트 바인딩: 세부종류 이슈 뉴스 펼치기
+  canvas.querySelectorAll("[data-news-key]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const key = btn.dataset.newsKey;
+      if (state.vcOpenNews[key]) {
+        state.vcOpenNews[key] = false;
+        renderValueChain();
+        return;
+      }
+      state.vcOpenNews[key] = true;
+      if (!state.vcNewsCache[key]) {
+        state.vcNewsCache[key] = "loading";
+        renderValueChain();
+        try {
+          const qParam = encodeURIComponent(btn.dataset.newsQuery || "");
+          const stParam = encodeURIComponent(btn.dataset.newsStocks || "");
+          const res = await fetch(`/api/vc-news?q=${qParam}&stocks=${stParam}`);
+          const data = await res.json();
+          state.vcNewsCache[key] = data.items || [];
+        } catch {
+          state.vcNewsCache[key] = [];
+        }
+      }
+      renderValueChain();
+    });
+  });
+
+  // 이벤트 바인딩: 섹터 편집
+  canvas.querySelectorAll("[data-edit-vc-sector]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const sec = sectors.find((s) => s.id === btn.dataset.editVcSector);
+      if (sec) openVcEditorModal(sec, false);
+    });
+  });
+
+  // 이벤트 바인딩: 섹터 카드 하단 미등록 종목 편입
+  canvas.querySelectorAll("[data-sector-quick-add]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      openVcQuickAddModal({
+        name: btn.dataset.sectorQuickAdd,
+        sector_id: btn.dataset.sectorId,
+        desc: btn.dataset.stockDesc || "",
+      });
+    });
+  });
+}
+
+function renderVcTreeView(sectors, stockLookup) {
+  const summaryBanner = document.getElementById("vcSummaryBanner");
   const activeSec = sectors.find((s) => s.id === state.activeVcSector) || sectors[0];
-  document.getElementById("vcSummaryBanner").innerHTML = `
-    <div><strong>${escapeHtml(activeSec.name)}</strong> — ${escapeHtml(activeSec.summary)}</div>
+  summaryBanner.style.display = "flex";
+  summaryBanner.innerHTML = `
+    <div><strong>${escapeHtml(activeSec.name)}</strong> — ${escapeHtml(activeSec.summary || "")}</div>
     <span class="badge badge-blue">${escapeHtml(activeSec.badge || "")}</span>
   `;
 
   const canvas = document.getElementById("vcCanvas");
-  canvas.innerHTML = (activeSec.groups || [])
+  const groups = activeSec.groups || [];
+  if (!groups.length) {
+    canvas.innerHTML = `
+      <div class="muted" style="padding:28px;text-align:center;">
+        이 섹터는 <strong>🗺️ 섹터 지도 (세부·대장주)</strong> 뷰 중심으로 구성되어 있습니다.
+      </div>
+    `;
+    return;
+  }
+
+  canvas.innerHTML = groups
     .map((g) => {
       const branchesHtml = (g.branches || [])
         .map((br) => {
@@ -703,6 +1158,386 @@ function renderValueChain() {
   });
 }
 
+/* ---------- 당일 대장판독기 ---------- */
+async function runVcLeaderScan() {
+  const btn = document.getElementById("btnVcLeaderScan");
+  const sectors = state.valueChains?.sectors || [];
+  const names = [];
+  sectors.forEach((sec) => {
+    (sec.sub_sectors || []).forEach((sub) => {
+      (sub.stocks || []).forEach((st) => {
+        if (st.name && !names.includes(st.name)) names.push(st.name);
+      });
+    });
+  });
+  if (!names.length) return;
+
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "👑 판독 중...";
+  }
+  try {
+    const res = await fetch("/api/vc-quotes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ names }),
+    });
+    const data = await res.json();
+    if (data.ok) {
+      state.vcQuotes = data.quotes || {};
+      renderValueChain();
+      showToast(`당일 대장판독 완료 (${Object.keys(state.vcQuotes).length}종목 실시간 시세 반영)`);
+    } else {
+      showToast("대장판독 실패: " + (data.error || ""));
+    }
+  } catch (err) {
+    showToast("대장판독 요청 실패");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "👑 당일 대장판독";
+    }
+  }
+}
+
+/* ---------- 섹터 추가 / 편집 모달 ---------- */
+function createVcSubEditorRow(sub = {}) {
+  const div = document.createElement("div");
+  div.className = "vc-ed-sub-card";
+  const stocksText = (sub.stocks || [])
+    .map((st) => {
+      const roleKr = st.role === "leader" ? "대장" : st.role === "sub_leader" ? "부대장" : "관련주";
+      return `${st.name} | ${roleKr} | ${st.desc || ""}`.trim();
+    })
+    .join("\n");
+
+  div.innerHTML = `
+    <div class="vc-ed-sub-top">
+      <strong style="font-size:12.5px;color:var(--primary);">세부 종류 블록</strong>
+      <button type="button" class="btn btn-secondary btn-sm btn-del-sub">삭제</button>
+    </div>
+    <input type="hidden" class="ed-sub-id" value="${escapeHtml(sub.id || "")}" />
+    <div class="vc-ed-grid-2">
+      <label class="vc-ed-field">
+        <span>세부 종류명 (예: 기판)</span>
+        <input type="text" class="ed-sub-name" value="${escapeHtml(sub.name || "")}" placeholder="예: 기판" />
+      </label>
+      <label class="vc-ed-field">
+        <span>핵심 이슈 한 줄</span>
+        <input type="text" class="ed-sub-issue" value="${escapeHtml(sub.issue || "")}" placeholder="예: AI 가속기·SOCAMM 고다층 기판 수요 급증" />
+      </label>
+    </div>
+    <label class="vc-ed-field">
+      <span>종목 목록 (한 줄에 하나: <code>종목명 | 대장/부대장/관련주 | 한줄설명</code>)</span>
+      <textarea rows="4" class="ed-sub-stocks" placeholder="이수페타시스 | 대장 | AI 가속기 MLB 고다층 기판 대표주&#10;티엘비 | 부대장 | SOCAMM 기판 수혜">${escapeHtml(stocksText)}</textarea>
+    </label>
+  `;
+  div.querySelector(".btn-del-sub").addEventListener("click", () => div.remove());
+  return div;
+}
+
+function openVcEditorModal(sector = null, isNew = false) {
+  const modal = document.getElementById("vcEditorModal");
+  if (!modal) return;
+  document.getElementById("vcEditorTitle").textContent = isNew ? "＋ 새 섹터 추가" : `✏️ 섹터 편집 — ${sector?.name || ""}`;
+  document.getElementById("vcEdId").value = isNew ? "" : sector?.id || "";
+  document.getElementById("vcEdName").value = sector?.name || "";
+  document.getElementById("vcEdBadge").value = sector?.badge || "";
+  document.getElementById("vcEdSummary").value = sector?.summary || "";
+  document.getElementById("vcEdKeywords").value = (sector?.keywords || []).join(", ");
+
+  const delBtn = document.getElementById("btnVcDeleteSector");
+  if (delBtn) delBtn.style.display = !isNew && sector?.id ? "inline-flex" : "none";
+
+  const listEl = document.getElementById("vcEdSubList");
+  listEl.innerHTML = "";
+  const subs = sector?.sub_sectors && sector.sub_sectors.length ? sector.sub_sectors : [{ name: "", issue: "", stocks: [] }];
+  subs.forEach((sb) => listEl.appendChild(createVcSubEditorRow(sb)));
+
+  modal.style.display = "flex";
+}
+
+function parseRoleKr(raw) {
+  const s = (raw || "").trim().toLowerCase();
+  if (s.includes("부대장") || s.includes("2등") || s === "sub_leader") return "sub_leader";
+  if (s.includes("대장") || s.includes("1등") || s === "leader") return "leader";
+  return "related";
+}
+
+async function saveVcEditor() {
+  const id = document.getElementById("vcEdId").value.trim();
+  const name = document.getElementById("vcEdName").value.trim();
+  if (!name) {
+    showToast("섹터명을 입력해 주세요.");
+    return;
+  }
+  const badge = document.getElementById("vcEdBadge").value.trim();
+  const summary = document.getElementById("vcEdSummary").value.trim();
+  const keywords = document
+    .getElementById("vcEdKeywords")
+    .value.split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
+
+  const subCards = Array.from(document.querySelectorAll("#vcEdSubList .vc-ed-sub-card"));
+  const sub_sectors = subCards
+    .map((card, idx) => {
+      const subName = card.querySelector(".ed-sub-name").value.trim();
+      const subIssue = card.querySelector(".ed-sub-issue").value.trim();
+      const subId = card.querySelector(".ed-sub-id").value.trim() || `sub_${idx + 1}`;
+      const rawLines = card.querySelector(".ed-sub-stocks").value.split("\n");
+      const stocks = rawLines
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((line) => {
+          const parts = line.split("|").map((p) => p.trim());
+          return {
+            name: parts[0] || "",
+            role: parseRoleKr(parts[1] || "관련주"),
+            desc: parts[2] || "",
+          };
+        })
+        .filter((s) => s.name);
+      return {
+        id: subId,
+        name: subName || `세부분류 ${idx + 1}`,
+        issue: subIssue,
+        news_query: `${name} ${subName}`.trim(),
+        stocks,
+      };
+    })
+    .filter((sb) => sb.name || sb.stocks.length);
+
+  try {
+    const res = await fetch("/api/value-chains", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "save_sector",
+        sector: { id, name, badge, summary, keywords, sub_sectors },
+      }),
+    });
+    const data = await res.json();
+    if (data.ok) {
+      state.valueChains = data.value_chains;
+      document.getElementById("vcEditorModal").style.display = "none";
+      renderValueChain();
+      showToast(`'${name}' 섹터가 저장되었습니다.`);
+    } else {
+      showToast("저장 실패: " + (data.error || ""));
+    }
+  } catch {
+    showToast("섹터 저장 중 오류가 발생했습니다.");
+  }
+}
+
+async function deleteVcSector() {
+  const id = document.getElementById("vcEdId").value.trim();
+  if (!id || !confirm("이 섹터를 지도에서 삭제하시겠습니까?")) return;
+  try {
+    const res = await fetch("/api/value-chains", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "delete_sector", sector_id: id }),
+    });
+    const data = await res.json();
+    if (data.ok) {
+      state.valueChains = data.value_chains;
+      state.activeVcSector = "all";
+      document.getElementById("vcEditorModal").style.display = "none";
+      renderValueChain();
+      showToast("섹터가 삭제되었습니다.");
+    }
+  } catch {
+    showToast("삭제 중 오류가 발생했습니다.");
+  }
+}
+
+/* ---------- 미등록 종목 원클릭 편입 모달 ---------- */
+function populateQuickAddSubSelect(sectorId) {
+  const subSel = document.getElementById("vcQaSubSelect");
+  const sec = (state.valueChains?.sectors || []).find((s) => s.id === sectorId);
+  const subs = sec?.sub_sectors || [];
+  subSel.innerHTML = subs.length
+    ? subs.map((sb) => `<option value="${escapeHtml(sb.id)}">${escapeHtml(sb.name)}</option>`).join("")
+    : `<option value="main">핵심 종목</option>`;
+}
+
+function openVcQuickAddModal(item) {
+  const modal = document.getElementById("vcQuickAddModal");
+  if (!modal) return;
+  const sectors = state.valueChains?.sectors || [];
+  document.getElementById("vcQaStockName").value = item.name || "";
+  document.getElementById("vcQaDesc").value = item.desc || "";
+  document.getElementById("vcQaRoleSelect").value = "related";
+
+  const secSel = document.getElementById("vcQaSectorSelect");
+  secSel.innerHTML = sectors
+    .map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`)
+    .join("");
+  const targetId = item.sector_id || sectors[0]?.id || "";
+  secSel.value = targetId;
+  populateQuickAddSubSelect(targetId);
+
+  modal.style.display = "flex";
+}
+
+async function confirmVcQuickAdd() {
+  const stockName = document.getElementById("vcQaStockName").value.trim();
+  const sectorId = document.getElementById("vcQaSectorSelect").value;
+  const subId = document.getElementById("vcQaSubSelect").value;
+  const role = document.getElementById("vcQaRoleSelect").value;
+  const desc = document.getElementById("vcQaDesc").value.trim();
+  if (!stockName || !sectorId) return;
+
+  try {
+    const res = await fetch("/api/value-chains", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "add_stock",
+        sector_id: sectorId,
+        sub_sector_id: subId,
+        stock: { name: stockName, role, desc },
+      }),
+    });
+    const data = await res.json();
+    if (data.ok) {
+      state.valueChains = data.value_chains;
+      document.getElementById("vcQuickAddModal").style.display = "none";
+      renderValueChain();
+      showToast(`'${stockName}' 종목이 지도에 편입되었습니다.`);
+    } else {
+      showToast("편입 실패: " + (data.error || ""));
+    }
+  } catch {
+    showToast("종목 편입 중 오류가 발생했습니다.");
+  }
+}
+
+/* ---------- 요약하는 고잉(@one_going) 최신 텔레그램 모달 ---------- */
+async function openGoingTelegramModal() {
+  const modal = document.getElementById("goingTgModal");
+  const body = document.getElementById("goingTgBody");
+  if (!modal || !body) return;
+  modal.style.display = "flex";
+  body.innerHTML = `<div class="muted" style="padding:16px;">📡 요약하는 고잉(@one_going) 최신 포스트를 불러오는 중...</div>`;
+
+  try {
+    const res = await fetch("/api/going-telegram");
+    const data = await res.json();
+    const posts = data.posts || [];
+    if (!posts.length) {
+      body.innerHTML = `<div class="muted" style="padding:16px;">불러온 포스트가 없습니다.</div>`;
+      return;
+    }
+    body.innerHTML = `
+      <div class="going-tg-list">
+        ${posts
+          .map(
+            (p, idx) => `
+            <div class="going-tg-item">
+              ${p.image ? `<img src="${escapeHtml(p.image)}" class="going-tg-thumb" alt="고잉 그림표" loading="lazy" />` : ""}
+              <div class="going-tg-content">
+                <div class="going-tg-title">${escapeHtml(p.firstLine)} <span class="muted" style="font-size:11px;font-weight:400;">(${escapeHtml(p.date)})</span></div>
+                <div class="going-tg-text">${escapeHtml(p.text)}</div>
+                <div class="going-tg-actions">
+                  <a href="${escapeHtml(p.url)}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">원문 보기 ↗</a>
+                  <button type="button" class="btn btn-primary btn-sm" data-tg-create-sector="${idx}">＋ 이 주제로 새 섹터 추가</button>
+                </div>
+              </div>
+            </div>
+          `
+          )
+          .join("")}
+      </div>
+    `;
+    body.querySelectorAll("[data-tg-create-sector]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const p = posts[Number(btn.dataset.tgCreateSector)];
+        modal.style.display = "none";
+        openVcEditorModal(
+          {
+            id: "",
+            name: `🗺️ ${p.firstLine.slice(0, 24)}`,
+            badge: `고잉 참고 · ${p.date}`,
+            summary: (p.text || "").replace(/\n/g, " ").slice(0, 140),
+            keywords: [],
+            sub_sectors: [{ id: "main", name: "핵심 분류", issue: p.firstLine, stocks: [] }],
+          },
+          true
+        );
+      });
+    });
+  } catch {
+    body.innerHTML = `<div class="muted" style="padding:16px;">고잉 텔레그램 채널 연결에 실패했습니다.</div>`;
+  }
+}
+
+/* ---------- Sector Map Controls Initialization ---------- */
+(function initVcControls() {
+  document.querySelectorAll("#vcViewSwitch .vc-view-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.vcViewMode = btn.dataset.vcView;
+      if (state.vcViewMode === "map") {
+        // 지도 뷰로 돌아올 때 현재 선택 유지
+      } else if (state.activeVcSector === "all" && state.valueChains?.sectors?.length) {
+        state.activeVcSector = state.valueChains.sectors[0].id;
+      }
+      renderValueChain();
+    });
+  });
+
+  const searchEl = document.getElementById("vcSearchInput");
+  if (searchEl) {
+    searchEl.addEventListener("input", () => {
+      state.vcSearch = searchEl.value;
+      renderValueChain();
+    });
+  }
+
+  const scanBtn = document.getElementById("btnVcLeaderScan");
+  if (scanBtn) scanBtn.addEventListener("click", runVcLeaderScan);
+
+  const tgBtn = document.getElementById("btnGoingTelegram");
+  if (tgBtn) tgBtn.addEventListener("click", openGoingTelegramModal);
+
+  const addSecBtn = document.getElementById("btnVcAddSector");
+  if (addSecBtn) addSecBtn.addEventListener("click", () => openVcEditorModal(null, true));
+
+  const addSubBtn = document.getElementById("btnVcAddSubRow");
+  if (addSubBtn) {
+    addSubBtn.addEventListener("click", () => {
+      document.getElementById("vcEdSubList").appendChild(createVcSubEditorRow({}));
+    });
+  }
+
+  const closeEd = () => {
+    const m = document.getElementById("vcEditorModal");
+    if (m) m.style.display = "none";
+  };
+  document.getElementById("btnCloseVcEditor")?.addEventListener("click", closeEd);
+  document.getElementById("btnCancelVcEditor")?.addEventListener("click", closeEd);
+  document.getElementById("btnSaveVcEditor")?.addEventListener("click", saveVcEditor);
+  document.getElementById("btnVcDeleteSector")?.addEventListener("click", deleteVcSector);
+
+  const closeQa = () => {
+    const m = document.getElementById("vcQuickAddModal");
+    if (m) m.style.display = "none";
+  };
+  document.getElementById("btnCloseVcQuickAdd")?.addEventListener("click", closeQa);
+  document.getElementById("btnCancelVcQuickAdd")?.addEventListener("click", closeQa);
+  document.getElementById("btnConfirmVcQuickAdd")?.addEventListener("click", confirmVcQuickAdd);
+  document.getElementById("vcQaSectorSelect")?.addEventListener("change", (e) => {
+    populateQuickAddSubSelect(e.target.value);
+  });
+
+  document.getElementById("btnCloseGoingTg")?.addEventListener("click", () => {
+    const m = document.getElementById("goingTgModal");
+    if (m) m.style.display = "none";
+  });
+})();
+
 /* ---------- Dashboard Core ---------- */
 function applyStaticModeUI() {
   [
@@ -715,6 +1550,9 @@ function applyStaticModeUI() {
     "btnMobileSync",
     "btnSyncNewInTab",
     "btnFetchYoutubeNow",
+    "btnVcLeaderScan",
+    "btnGoingTelegram",
+    "btnVcAddSector",
   ].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.style.display = "none";
