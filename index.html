@@ -50,19 +50,23 @@
         </div>
         <div class="cal-grid" id="calGrid"></div>
         <div class="cal-legend">
-          <span><i class="dot dot-daily"></i> 일간 브리핑</span>
-          <span><i class="dot dot-weekly"></i> 일요일 주간 브리핑</span>
+          <span><i class="dot dot-daily"></i> 일간 브리핑 (방송 있음)</span>
         </div>
       </div>
 
+      <div class="weekly-briefings-box">
+        <div class="cal-sel-label">📊 주간 통합 브리핑</div>
+        <div class="weekly-briefings-list" id="weeklyBriefingsList"></div>
+      </div>
+
       <div class="cal-selected-box" id="calSelectedBox">
-        <div class="cal-sel-label">선택된 날짜</div>
+        <div class="cal-sel-label">선택된 브리핑</div>
         <div class="cal-sel-date" id="calSelDate">-</div>
-        <div class="cal-sel-desc" id="calSelDesc">날짜를 누르면 브리핑이 열립니다.</div>
+        <div class="cal-sel-desc" id="calSelDesc">날짜를 누르면 일간 브리핑이 열립니다.</div>
       </div>
 
       <div class="quick-dates-box">
-        <div class="cal-sel-label">최근 브리핑 바로가기</div>
+        <div class="cal-sel-label">최근 일간 브리핑 바로가기</div>
         <div class="quick-dates-list" id="quickDatesList"></div>
       </div>
     </aside>
@@ -76,12 +80,24 @@
           <p class="subtitle">김준호 · 최현덕 · 이창원 · 김태윤 · 신광섭 통합 대시보드</p>
         </div>
         <div class="topbar-actions">
+          <div class="global-search-wrap" id="globalSearchWrap">
+            <span class="global-search-ico">🔍</span>
+            <input
+              type="search"
+              id="globalStockSearch"
+              class="global-search-input"
+              placeholder="전종목 찾아보기 (종목명 · 코드)"
+              autocomplete="off"
+            />
+            <div class="global-search-dropdown" id="globalStockDropdown"></div>
+          </div>
           <div class="kpi-strip" id="kpiStrip"></div>
           <div class="theme-switch" role="group" aria-label="배경 테마 선택">
             <button class="theme-btn" id="btnThemeLight" data-theme="light">☀️ 화이트</button>
             <button class="theme-btn active" id="btnThemeDark" data-theme="dark">🌙 다크</button>
           </div>
           <button class="btn btn-secondary" id="btnMobileInfo">📱 모바일 접속</button>
+          <button class="btn btn-secondary" id="btnRefreshPrices">💹 시세 갱신</button>
           <button class="btn btn-secondary" id="btnYoutube">유튜브 최신영상</button>
           <button class="btn btn-accent" id="btnSyncNew">신규 방송 수집</button>
           <button class="btn btn-primary" id="btnPublishGithub">🚀 모바일 웹 배포</button>
@@ -112,6 +128,7 @@
         <button class="tab active" data-tab="briefing">일간 / 주간 브리핑</button>
         <button class="tab" data-tab="stocks">종목 교차 매트릭스</button>
         <button class="tab" data-tab="valuechain">강세 섹터 밸류체인</button>
+        <button class="tab" data-tab="scorecard">🏆 적중률 성적표</button>
         <button class="tab" data-tab="events">차주 핵심 일정</button>
         <button class="tab" data-tab="rules">매니저별 규칙·경고</button>
         <button class="tab" data-tab="youtube">유튜브 5인 재생목록</button>
@@ -122,10 +139,10 @@
         <div class="briefing-card">
           <div class="briefing-header">
             <div class="briefing-header-left">
-              <span class="badge badge-blue" id="briefingKindBadge">주간 통합 브리핑</span>
+              <span class="badge badge-green" id="briefingKindBadge">일간 브리핑</span>
               <span class="briefing-meta" id="briefingMeta"></span>
             </div>
-            <div class="briefing-header-hint">좌측 캘린더에서 날짜(일간) 또는 일요일(주간)을 선택하세요</div>
+            <div class="briefing-header-hint">좌측 캘린더에서 일간 브리핑을, 주간 통합 브리핑 목록에서 주차별 요약을 선택하세요</div>
           </div>
           <article class="md-report" id="briefingBody"></article>
         </div>
@@ -141,6 +158,7 @@
           <div class="chip-group" id="signalChips">
             <button class="chip active" data-filter="multi">2인+ 교차</button>
             <button class="chip" data-filter="all">전체 종목</button>
+            <button class="chip" data-filter="my_portfolio" id="chipMyPortfolio">⭐ 내 보유/관심</button>
             <button class="chip" data-filter="strong_consensus">🟢 강한 합의</button>
             <button class="chip" data-filter="mixed_take_profit">🟡 분할/익절</button>
             <button class="chip" data-filter="conflict_or_avoid">🔴 충돌/경계</button>
@@ -154,6 +172,7 @@
                 <tr>
                   <th>종목</th>
                   <th>섹터</th>
+                  <th class="num">현재가 / 5일</th>
                   <th class="num">점수</th>
                   <th>시그널</th>
                   <th>김준호</th>
@@ -183,6 +202,41 @@
         </div>
         <div class="vc-summary-banner" id="vcSummaryBanner"></div>
         <div class="vc-canvas" id="vcCanvas"></div>
+      </section>
+
+      <!-- Tab: Manager & Sector Scorecard -->
+      <section class="tab-panel" id="panel-scorecard">
+        <div class="scorecard-header-bar">
+          <div>
+            <h2>🏆 매니저별 · 섹터별 추천 적중률 성적표</h2>
+            <p class="muted">최초 긍정 추천(매수·분할매수) 기준가 대비 현재가 수익률 추적 · 시세 기준: <strong id="scorecardPriceTime">-</strong></p>
+          </div>
+          <button class="btn btn-secondary btn-sm" id="btnRefreshPricesInTab">💹 시세 갱신</button>
+        </div>
+        <div class="scorecard-mgr-grid" id="scorecardMgrGrid"></div>
+        <h3 class="scorecard-section-title">섹터별 평균 수익률 · 적중률</h3>
+        <div class="scorecard-sector-grid" id="scorecardSectorGrid"></div>
+        <div class="scorecard-detail-head">
+          <h3 class="scorecard-section-title" style="margin:0;">추천 종목 상세 성적</h3>
+          <div class="chip-group" id="scorecardMgrFilter"></div>
+        </div>
+        <div class="table-card" style="margin-top:8px;">
+          <table class="matrix-table">
+            <thead>
+              <tr>
+                <th>매니저</th>
+                <th>종목</th>
+                <th>섹터</th>
+                <th>최초 추천일</th>
+                <th>액션</th>
+                <th class="num">추천 기준가</th>
+                <th class="num">현재가</th>
+                <th class="num">수익률</th>
+              </tr>
+            </thead>
+            <tbody id="scorecardDetailBody"></tbody>
+          </table>
+        </div>
       </section>
 
       <!-- Tab 3: Upcoming Events -->
@@ -217,6 +271,7 @@
     <button class="mb-nav-btn active" data-tab="briefing"><span>📰</span><em>브리핑</em></button>
     <button class="mb-nav-btn" data-tab="stocks"><span>📊</span><em>종목</em></button>
     <button class="mb-nav-btn" data-tab="valuechain"><span>🔗</span><em>밸류체인</em></button>
+    <button class="mb-nav-btn" data-tab="scorecard"><span>🏆</span><em>성적표</em></button>
     <button class="mb-nav-btn" data-tab="events"><span>📅</span><em>일정</em></button>
     <button class="mb-nav-btn" data-tab="youtube"><span>▶️</span><em>유튜브</em></button>
   </nav>
@@ -238,6 +293,230 @@
         <li>Android Chrome: <strong>우측 상단 ⋮ → 홈 화면에 추가</strong>로 앱 아이콘을 만들 수 있습니다.</li>
         <li>접속이 안 될 경우 Windows 방화벽에서 <strong>Python / 8012 포트</strong> 허용을 확인해 주세요.</li>
       </ul>
+    </div>
+  </div>
+
+  <!-- Stock Deep Analysis Modal (006-grade + 012 5-Manager) -->
+  <div class="sa-modal-backdrop" id="stockAnalysisModal" aria-hidden="true">
+    <div class="sa-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="saName">
+      <div class="sa-modal-topbar">
+        <div class="sa-title-row">
+          <h3 id="saName">종목명</h3>
+          <span id="saTicker" class="stock-ticker">-</span>
+          <span id="saSector" class="badge badge-blue">-</span>
+          <span id="saSignal" class="badge badge-muted">-</span>
+          <span id="saLivePrice" class="sa-live-pill">시세 조회 중...</span>
+        </div>
+        <div class="sa-topbar-actions">
+          <a id="saNaverLink" href="#" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">네이버 증권 ↗</a>
+          <button type="button" id="btnCloseSaModal" class="btn btn-primary btn-sm">✕ 닫기 (ESC)</button>
+        </div>
+      </div>
+
+      <div class="sa-modal-body" id="saModalBody">
+        <!-- 1. 10-Second Judgment Card & 1-Page AI Briefing -->
+        <section class="sa-card sa-judgment-card">
+          <div class="sa-card-head">
+            <div class="sa-card-title-wrap">
+              <strong>⚡ 10초 판단 카드 — 4대 신호등 &amp; 상승 이유 1장 브리핑</strong>
+              <span id="saBriefEngineBadge" class="badge badge-muted">대기</span>
+            </div>
+            <div class="sa-head-actions">
+              <button type="button" id="btnSaGenBrief" class="btn btn-primary btn-sm">✨ 상승 이유 1장 브리핑 생성</button>
+              <button type="button" id="btnSaForceBrief" class="btn btn-secondary btn-sm" style="display:none;">↻ 재요약</button>
+            </div>
+          </div>
+          <div id="saTrafficLights" class="sa-traffic-grid">
+            <div class="sa-loading-inline">4대 판단 기준 계산 중...</div>
+          </div>
+          <div id="saOnePageBrief" class="sa-brief-grid" style="display:none;">
+            <div class="sa-brief-cell">
+              <div class="sa-brief-cell-title">🎯 핵심 촉매제 (왜 지금 주목받나)</div>
+              <div class="sa-brief-cell-body" id="saBriefCatalyst">-</div>
+            </div>
+            <div class="sa-brief-cell">
+              <div class="sa-brief-cell-title">🔥 재료 연속성 (1회성 vs 1~2분기+)</div>
+              <div class="sa-brief-cell-body" id="saBriefContinuity">-</div>
+            </div>
+            <div class="sa-brief-cell">
+              <div class="sa-brief-cell-title">📊 숫자 근거 (목표가·밸류·수주·수급)</div>
+              <div class="sa-brief-cell-body" id="saBriefNumbers">-</div>
+            </div>
+            <div class="sa-brief-cell sa-brief-risk">
+              <div class="sa-brief-cell-title">⚠️ 반대 리스크 (충돌·과열·밸류 부담)</div>
+              <div class="sa-brief-cell-body" id="saBriefRisks">-</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. 5-Manager Consensus Strip -->
+        <section class="sa-card" id="saManagersSection">
+          <div class="sa-card-head">
+            <strong>🎙️ 5인 매니저 방송 근거 요약</strong>
+            <span id="saManagersMeta" class="muted" style="font-size:12px;">-</span>
+          </div>
+          <div id="saManagersStrip" class="sa-managers-grid"></div>
+        </section>
+
+        <!-- 3. Interactive Candlestick Chart + MA Defense + Investor Flow -->
+        <div class="sa-grid-2">
+          <section class="sa-card">
+            <div class="sa-card-head">
+              <strong>📈 캔들차트 &amp; 이평선 방어선</strong>
+              <div class="sa-tf-toggle">
+                <button type="button" class="sa-tf-btn active" data-tf="day">일봉 (90일)</button>
+                <button type="button" class="sa-tf-btn" data-tf="week">주봉 (65주)</button>
+              </div>
+            </div>
+            <div id="saMaPills" class="sa-pill-strip"></div>
+            <div id="saCandleChart" class="sa-chart-box">
+              <div class="sa-loading-inline">캔들차트를 불러오는 중...</div>
+            </div>
+          </section>
+
+          <section class="sa-card">
+            <div class="sa-card-head">
+              <strong>📊 외국인 · 기관 최근 수급 추이 (억원)</strong>
+              <span id="saFlowMeta" class="muted" style="font-size:12px;">최근 15거래일</span>
+            </div>
+            <div id="saFlowKpis" class="sa-pill-strip"></div>
+            <div id="saFlowChart" class="sa-chart-box">
+              <div class="sa-loading-inline">수급 데이터를 불러오는 중...</div>
+            </div>
+            <div id="saOscGaugeWrap" style="display:none;margin-top:10px;">
+              <div class="sa-osc-head">
+                <span>006 수급 오실레이터 60일 퍼센타일</span>
+                <strong id="saOscText">-</strong>
+              </div>
+              <div class="sa-osc-track">
+                <div class="sa-osc-empty">빈집 (0~35%)</div>
+                <div class="sa-osc-mid">중립 (35~80%)</div>
+                <div class="sa-osc-hot">과열 (80~100%)</div>
+                <div id="saOscMarker" class="sa-osc-marker" style="left:50%;"></div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- 4. Company Overview + Valuation + Consensus & Momentum -->
+        <div class="sa-grid-2">
+          <section class="sa-card">
+            <div class="sa-card-head">
+              <strong>🏢 기업 개요 · 밸류에이션 · 컨센서스</strong>
+              <span id="saConsensusPill" class="badge badge-blue">-</span>
+            </div>
+            <p id="saOverview" class="sa-overview-text">기업 개요를 불러오는 중...</p>
+            <div id="saValChips" class="sa-pill-strip"></div>
+          </section>
+
+          <section class="sa-card">
+            <div class="sa-card-head">
+              <strong>🚀 주가 모멘텀 · 이슈 핵심 요약</strong>
+              <span class="badge badge-teal">실시간 종합</span>
+            </div>
+            <div id="saMomentumTags" class="sa-pill-strip" style="margin-bottom:8px;"></div>
+            <ul id="saMomentumBullets" class="sa-bullet-list">
+              <li>최신 뉴스·리포트·컨센서스를 분석하는 중...</li>
+            </ul>
+          </section>
+        </div>
+
+        <!-- 5. Latest News & Analyst Reports -->
+        <div class="sa-grid-2">
+          <section class="sa-card">
+            <div class="sa-card-head">
+              <strong>📰 최신 뉴스 (클릭 시 원문)</strong>
+              <span id="saNewsCount" class="muted" style="font-size:12px;">-</span>
+            </div>
+            <div id="saNewsList" class="sa-feed-list">
+              <div class="sa-loading-inline">최신 뉴스를 불러오는 중...</div>
+            </div>
+          </section>
+
+          <section class="sa-card">
+            <div class="sa-card-head">
+              <strong>📑 최신 증권사 리포트 (클릭 시 원문)</strong>
+              <span id="saReportCount" class="muted" style="font-size:12px;">-</span>
+            </div>
+            <div id="saReportList" class="sa-feed-list">
+              <div class="sa-loading-inline">최신 리포트를 불러오는 중...</div>
+            </div>
+          </section>
+        </div>
+
+        <!-- 6. Taerin MYBOX Intel (Read-only bridge from 006 DB) -->
+        <section class="sa-card">
+          <div class="sa-card-head">
+            <strong>☁️ 태린이아빠 MYBOX 자료 (영익·목표가 상향 · 리포트 · 수주잔고 · 가속모멘텀)</strong>
+            <span id="saMyboxMeta" class="muted" style="font-size:12px;">006 DB 연동</span>
+          </div>
+          <div id="saMyboxSummary" class="sa-pill-strip" style="display:none;margin-bottom:8px;"></div>
+          <div id="saMyboxTableWrap" class="sa-table-wrap" style="display:none;">
+            <table class="sa-table">
+              <thead>
+                <tr>
+                  <th style="width:94px;">구분/일자</th>
+                  <th style="width:105px;">출처/증권사</th>
+                  <th style="width:170px;">핵심 수치</th>
+                  <th>요약 및 근거</th>
+                </tr>
+              </thead>
+              <tbody id="saMyboxTbody"></tbody>
+            </table>
+          </div>
+          <div id="saMyboxEmpty" class="muted" style="font-size:12.5px;">MYBOX 자료를 확인하는 중...</div>
+        </section>
+
+        <!-- 7. Pokara Premium Analysis (On-demand) -->
+        <section class="sa-card">
+          <div class="sa-card-head">
+            <strong>🟢 포카라의 주식 및 경제 분석 (네이버 프리미엄 실시간 요약)</strong>
+            <div class="sa-head-actions">
+              <span id="saPokaraMeta" class="muted" style="font-size:12px;">세션 공유</span>
+              <button type="button" id="btnSaPokara" class="btn btn-primary btn-sm">🟢 포카라 분석 불러오기</button>
+            </div>
+          </div>
+          <div id="saPokaraSummary" class="sa-pokara-summary" style="display:none;"></div>
+          <div id="saPokaraTableWrap" class="sa-table-wrap" style="display:none;margin-top:8px;">
+            <table class="sa-table">
+              <thead>
+                <tr>
+                  <th style="width:96px;">작성일</th>
+                  <th>포카라 관련 콘텐츠 제목 (클릭 시 원문)</th>
+                  <th>미리보기</th>
+                </tr>
+              </thead>
+              <tbody id="saPokaraTbody"></tbody>
+            </table>
+          </div>
+          <div id="saPokaraEmpty" class="muted" style="font-size:12.5px;">
+            [🟢 포카라 분석 불러오기]를 누르면 포카라 채널에서 이 종목(또는 업종) 최신 글을 검색해 핵심 투자포인트·리스크를 요약합니다.
+          </div>
+        </section>
+
+        <!-- 8. Telegram Mentions & Industry Peers -->
+        <div class="sa-grid-2">
+          <section class="sa-card">
+            <div class="sa-card-head">
+              <strong>✈️ 태린이아빠 텔레그램 관련 언급</strong>
+              <span id="saTgCount" class="muted" style="font-size:12px;">006 DB 연동</span>
+            </div>
+            <div id="saTgList" class="sa-feed-list">
+              <div class="muted" style="font-size:12.5px;">관련 텔레그램 언급 확인 중...</div>
+            </div>
+          </section>
+
+          <section class="sa-card">
+            <div class="sa-card-head">
+              <strong>🔗 동종업종 비교 종목 (클릭 시 전환)</strong>
+              <span class="muted" style="font-size:12px;">네이버 금융 기준</span>
+            </div>
+            <div id="saPeersList" class="sa-peers-grid">
+              <div class="muted" style="font-size:12.5px;">동종업종 정보 확인 중...</div>
+            </div>
+          </section>
+        </div>
+      </div>
     </div>
   </div>
 
