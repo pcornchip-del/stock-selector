@@ -1720,7 +1720,10 @@ function renderThermometer(views, configs, dateLabel = "주간 최신 기준") {
         <div class="manager-card ${isBear ? "bearish" : ""}">
           <div class="manager-card-top">
             <div>
-              <span class="manager-name">${escapeHtml(v.manager)}</span>
+              <button type="button" class="mgr-name-link" data-open-playlist="${escapeHtml(v.manager)}" title="${escapeHtml(v.manager)} 재생목록 및 최근 영상 보기">
+                <span class="manager-name">${escapeHtml(v.manager)}</span>
+                <span class="mgr-play-ico">▶</span>
+              </button>
               <span class="manager-date">${escapeHtml(v.date)}</span>
             </div>
             <span class="badge ${st.cls}">${st.label}</span>
@@ -1731,6 +1734,13 @@ function renderThermometer(views, configs, dateLabel = "주간 최신 기준") {
       `;
     })
     .join("");
+
+  document.getElementById("managerGrid").querySelectorAll("[data-open-playlist]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openManagerPlaylistModal(btn.dataset.openPlaylist);
+    });
+  });
 }
 
 function populateSectorFilter(stocks) {
@@ -2283,8 +2293,11 @@ function renderScorecard() {
           <tr class="${state.scorecardMgr === m.manager ? "selected" : ""}" data-league-row="${escapeHtml(m.manager)}">
             <td class="num" style="font-weight:800;">${rankLabel}${deltaHtml}</td>
             <td>
-              <strong>${escapeHtml(m.manager)}</strong>
-              <span class="muted" style="font-size:11px;margin-left:4px;">(${srcHint})</span>
+              <button type="button" class="mgr-name-link mgr-name-link-sm" data-open-playlist="${escapeHtml(m.manager)}" title="${escapeHtml(m.manager)} 재생목록 및 최근 영상 보기">
+                <strong>${escapeHtml(m.manager)}</strong>
+                <span class="mgr-play-ico">▶</span>
+              </button>
+              <span class="muted" style="font-size:11px;margin-left:2px;">(${srcHint})</span>
             </td>
             <td>${styleCell}</td>
             <td>${tierBadge} ${slotBadge}</td>
@@ -2315,6 +2328,13 @@ function renderScorecard() {
         const clicked = tr.dataset.leagueRow;
         state.scorecardMgr = state.scorecardMgr === clicked ? "all" : clicked;
         renderScorecard();
+      });
+    });
+
+    leagueBody.querySelectorAll("button[data-open-playlist]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openManagerPlaylistModal(btn.dataset.openPlaylist);
       });
     });
 
@@ -2408,6 +2428,145 @@ function renderScorecard() {
     });
   });
 }
+
+function _renderMplModalContent(info) {
+  const titleEl = document.getElementById("mplTitle");
+  const tagEl = document.getElementById("mplStyleTag");
+  const linkEl = document.getElementById("mplYoutubeLink");
+  const bodyEl = document.getElementById("mplBody");
+  if (!bodyEl) return;
+
+  if (titleEl) titleEl.textContent = `📺 ${info.manager} 재생목록 · 최근 영상`;
+  if (tagEl) {
+    if (info.style_tag) {
+      tagEl.textContent = info.style_tag;
+      tagEl.style.display = "";
+    } else {
+      tagEl.style.display = "none";
+    }
+  }
+  if (linkEl) {
+    if (info.playlist_url) {
+      linkEl.href = info.playlist_url;
+      linkEl.style.display = "";
+    } else {
+      linkEl.style.display = "none";
+    }
+  }
+
+  const playlistsHtml =
+    (info.playlists || []).length > 1
+      ? `<div class="mpl-pl-links">${info.playlists
+          .map(
+            (pl) =>
+              `<a href="${escapeHtml(pl.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-xs">📂 ${escapeHtml(
+                pl.title
+              )} ↗</a>`
+          )
+          .join("")}</div>`
+      : "";
+
+  const summaryHtml = info.style_summary
+    ? `<div class="mpl-summary">${escapeHtml(info.style_summary)}</div>`
+    : "";
+
+  const videos = info.videos || [];
+  const listHtml = videos.length
+    ? `<div class="mpl-video-list">${videos
+        .map((v) => {
+          const stocksHtml = (v.stocks || [])
+            .map(
+              (s) =>
+                `<button type="button" class="rec-stock-btn" data-mpl-stock="${escapeHtml(s.name)}" data-mpl-ticker="${escapeHtml(
+                  s.ticker || ""
+                )}">${escapeHtml(s.name)}</button>`
+            )
+            .join("");
+          return `
+            <div class="mpl-video-item">
+              <a class="mpl-thumb" href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer">
+                <img src="${escapeHtml(v.thumbnail || `https://i.ytimg.com/vi/${v.video_id}/mqdefault.jpg`)}" alt="${escapeHtml(
+            v.title
+          )}" loading="lazy" />
+                <span class="mpl-play-overlay">▶</span>
+              </a>
+              <div class="mpl-vid-info">
+                <div class="mpl-vid-meta">
+                  <span class="badge badge-blue">${escapeHtml(v.date || "")}</span>
+                  ${v.playlist_title ? `<span class="muted" style="font-size:11px;">${escapeHtml(v.playlist_title)}</span>` : ""}
+                </div>
+                <a class="mpl-vid-title" href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(
+            v.title
+          )}</a>
+                ${stocksHtml ? `<div class="rec-stocks" style="margin-top:4px;padding-top:0;">${stocksHtml}</div>` : ""}
+              </div>
+            </div>
+          `;
+        })
+        .join("")}</div>`
+    : `<div class="empty-box">최근 등록된 영상이 없습니다. 상단의 <strong>▶ 유튜브 재생목록 열기</strong> 버튼을 눌러 유튜브에서 직접 확인해 보세요.</div>`;
+
+  bodyEl.innerHTML = `${summaryHtml}${playlistsHtml}${listHtml}`;
+
+  bodyEl.querySelectorAll("button[data-mpl-stock]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const name = btn.dataset.mplStock;
+      const ticker = btn.dataset.mplTicker || "";
+      const sObj = (state.payload?.aggregated?.stocks || []).find((s) => s.name === name);
+      closeManagerPlaylistModal();
+      openStockAnalysisModal(name, ticker || sObj?.ticker || "", sObj?.sector || "");
+    });
+  });
+}
+
+function closeManagerPlaylistModal() {
+  const modal = document.getElementById("managerPlaylistModal");
+  if (modal) modal.style.display = "none";
+}
+
+async function openManagerPlaylistModal(managerName) {
+  const modal = document.getElementById("managerPlaylistModal");
+  const liveBadge = document.getElementById("mplLiveBadge");
+  if (!modal) return;
+
+  const cachedMap = state.payload?.manager_videos_map || {};
+  const fallbackCfg = (state.payload?.managers_config || []).find((m) => m.name === managerName) || {};
+  const initialInfo = cachedMap[managerName] || {
+    manager: managerName,
+    style_tag: fallbackCfg.style_tag || "",
+    style_summary: fallbackCfg.role || "",
+    playlist_url: fallbackCfg.youtube_playlist_url || "",
+    playlists: fallbackCfg.youtube_playlist_url
+      ? [{ title: managerName, url: fallbackCfg.youtube_playlist_url }]
+      : [],
+    videos: [],
+  };
+
+  modal.style.display = "flex";
+  if (liveBadge) liveBadge.textContent = state.staticMode ? "저장된 최신 목록" : "실시간 RSS 확인 중...";
+  _renderMplModalContent(initialInfo);
+
+  if (state.staticMode) return;
+
+  try {
+    const res = await fetch(`/api/manager/videos?name=${encodeURIComponent(managerName)}`);
+    const data = await res.json();
+    if (data.ok) {
+      if (liveBadge) liveBadge.textContent = `실시간 최신 ${data.videos?.length || 0}편`;
+      _renderMplModalContent(data);
+    } else if (liveBadge) {
+      liveBadge.textContent = "캐시 목록 표시";
+    }
+  } catch {
+    if (liveBadge) liveBadge.textContent = "캐시 목록 표시";
+  }
+}
+
+document.getElementById("btnCloseMplModal")?.addEventListener("click", closeManagerPlaylistModal);
+document.getElementById("managerPlaylistModal")?.addEventListener("click", (e) => {
+  if (e.target.id === "managerPlaylistModal") closeManagerPlaylistModal();
+});
 
 function renderRecommendedVideos() {
   const rv = state.payload?.recommended_videos || { items: [], total_pool: 0, updated_at: "" };
@@ -2592,6 +2751,13 @@ function renderEvents(events) {
       `;
     })
     .join("");
+
+  document.getElementById("managerGrid").querySelectorAll("[data-open-playlist]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openManagerPlaylistModal(btn.dataset.openPlaylist);
+    });
+  });
 }
 
 function renderRules(rulesByMgr) {
@@ -3013,34 +3179,154 @@ function renderSaOnePageBrief(brief) {
   }
 }
 
-function renderSaManagers(stockObj) {
+const SECTOR_STANCE_BADGE = {
+  overweight: { label: "섹터 비중확대", cls: "badge-green" },
+  positive: { label: "섹터 긍정", cls: "badge-teal" },
+  neutral: { label: "섹터 중립", cls: "badge-muted" },
+  take_profit: { label: "섹터 익절·경계", cls: "badge-yellow" },
+  cautious: { label: "섹터 신중", cls: "badge-yellow" },
+  negative: { label: "섹터 부정", cls: "badge-red" },
+  avoid: { label: "섹터 회피", cls: "badge-red" },
+};
+
+function renderSaManagers(stockObj, tier1Opinions = null, isLoading = false) {
   const sec = document.getElementById("saManagersSection");
+  const titleEl = document.getElementById("saManagersTitle");
   const strip = document.getElementById("saManagersStrip");
   const meta = document.getElementById("saManagersMeta");
+  const footer = document.getElementById("saManagersFooter");
   if (!sec || !strip) return;
 
-  if (!stockObj || !Array.isArray(stockObj.mentions) || !stockObj.mentions.length) {
-    sec.style.display = "none";
+  sec.style.display = "";
+  if (footer) {
+    footer.style.display = "none";
+    footer.innerHTML = "";
+  }
+
+  // 1) 서버(또는 스냅샷)에서 1군 전원 의견 데이터가 도착한 경우
+  if (tier1Opinions && Array.isArray(tier1Opinions.managers)) {
+    const t1Count = tier1Opinions.tier1_count || tier1Opinions.managers.length;
+    const directMgrs = tier1Opinions.managers.filter((m) => m.status === "direct");
+    const sectorMgrs = tier1Opinions.managers.filter((m) => m.status === "sector");
+    const noneMgrs = tier1Opinions.managers.filter((m) => m.status === "none");
+
+    if (titleEl) titleEl.textContent = `🎙️ 1군 ${t1Count}인 매니저 의견 · 방송 근거`;
+
+    const metaParts = [];
+    if (directMgrs.length) metaParts.push(`직접 언급 ${directMgrs.length}인`);
+    if (sectorMgrs.length) metaParts.push(`동일 섹터 의견 ${sectorMgrs.length}인`);
+    if (!directMgrs.length && !sectorMgrs.length) metaParts.push(`직접·섹터 언급 없음`);
+    if (stockObj && typeof stockObj.score === "number" && stockObj.mention_count > 0) {
+      const scoreText = stockObj.score > 0 ? `+${stockObj.score.toFixed(1)}` : stockObj.score.toFixed(1);
+      metaParts.push(`합산 ${scoreText}점`);
+    }
+    if (meta) meta.textContent = metaParts.join(" · ");
+
+    const cards = [];
+
+    // 1-a) 직접 언급한 1군 매니저 카드
+    directMgrs.forEach((m) => {
+      const latest = m.direct_mentions?.[0];
+      if (!latest) return;
+      const ab = ACTION_BADGE[latest.action] || ACTION_BADGE.watch;
+      const srcPill =
+        latest.source === "full"
+          ? `<span class="sa-mgr-src-pill full">정밀분석</span>`
+          : `<span class="sa-mgr-src-pill rss">RSS감지</span>`;
+      const histDates = (m.direct_mentions || [])
+        .slice(1)
+        .map((x) => (x.date || "").slice(5))
+        .filter(Boolean);
+      const histLine =
+        m.mention_count_history > 1
+          ? `<div class="sa-mgr-history">최근 ${m.mention_count_history}회 언급${histDates.length ? ` (이전: ${histDates.join(", ")})` : ""}</div>`
+          : "";
+      const linkHtml = latest.url
+        ? `<a href="${escapeHtml(latest.url)}" target="_blank" rel="noopener" class="sa-mgr-link">영상 ↗</a>`
+        : "";
+      const thesisText = latest.thesis || latest.title || "방송에서 종목 언급";
+
+      cards.push(`
+        <div class="sa-mgr-mini is-direct">
+          <div class="sa-mgr-mini-top">
+            <strong>${escapeHtml(m.manager)} <span class="manager-date">${escapeHtml(latest.date || "")}</span></strong>
+            <div class="sa-mgr-badges">
+              ${srcPill}
+              <span class="badge ${ab.cls}">${ab.label}</span>
+            </div>
+          </div>
+          ${m.style_tag ? `<div class="sa-mgr-mini-sub">${escapeHtml(m.style_tag)}${linkHtml ? ` · ${linkHtml}` : ""}</div>` : ""}
+          ${latest.price_notes ? `<div class="mention-price" style="margin-bottom:4px;">💡 ${escapeHtml(latest.price_notes)}</div>` : ""}
+          <div class="sa-mgr-mini-thesis">${escapeHtml(thesisText)}</div>
+          ${histLine}
+        </div>`);
+    });
+
+    // 1-b) 직접 언급은 없으나 동일 섹터 의견이 있는 1군 매니저 카드
+    sectorMgrs.forEach((m) => {
+      const so = m.sector_opinion;
+      if (!so) return;
+      const sb = SECTOR_STANCE_BADGE[so.stance] || SECTOR_STANCE_BADGE.neutral;
+      cards.push(`
+        <div class="sa-mgr-mini is-sector">
+          <div class="sa-mgr-mini-top">
+            <strong>${escapeHtml(m.manager)} <span class="manager-date">${escapeHtml(so.date || "")}</span></strong>
+            <span class="badge ${sb.cls}">${sb.label}</span>
+          </div>
+          <div class="sa-mgr-mini-sub">📌 ${escapeHtml(so.sector)} 섹터 의견${so.timeframe ? ` · ${escapeHtml(so.timeframe)}` : ""}</div>
+          <div class="sa-mgr-mini-thesis">${escapeHtml(so.thesis || "")}</div>
+        </div>`);
+    });
+
+    if (cards.length) {
+      strip.innerHTML = cards.join("");
+    } else {
+      strip.innerHTML = `<div class="sa-loading-inline" style="grid-column:1/-1;">현재 1군 매니저 ${t1Count}인 중 최근 방송에서 이 종목·섹터를 언급한 내역이 없습니다.</div>`;
+    }
+
+    if (footer && noneMgrs.length) {
+      footer.style.display = "";
+      const namesText = noneMgrs
+        .map((m) => `${escapeHtml(m.manager)}${m.latest_date ? `(${escapeHtml(m.latest_date.slice(5))})` : ""}`)
+        .join(" · ");
+      footer.innerHTML = `<span class="sa-mgr-unmentioned-label">미언급 1군 (${noneMgrs.length}인):</span> ${namesText}`;
+    }
     return;
   }
-  sec.style.display = "";
-  const scoreText = stockObj.score > 0 ? `+${stockObj.score.toFixed(1)}` : stockObj.score.toFixed(1);
-  if (meta) meta.textContent = `언급 ${stockObj.mention_count}인 · 합산 점수 ${scoreText}`;
 
-  strip.innerHTML = stockObj.mentions
-    .map((m) => {
-      const ab = ACTION_BADGE[m.action] || ACTION_BADGE.watch;
-      return `
-        <div class="sa-mgr-mini">
-          <div class="sa-mgr-mini-top">
-            <strong>${escapeHtml(m.manager)} <span class="manager-date">${escapeHtml(m.date)}</span></strong>
-            <span class="badge ${ab.cls}">${ab.label}</span>
-          </div>
-          ${m.price_notes ? `<div class="mention-price" style="margin-bottom:4px;">💡 ${escapeHtml(m.price_notes)}</div>` : ""}
-          <div class="sa-mgr-mini-thesis">${escapeHtml(m.thesis)}</div>
-        </div>`;
-    })
-    .join("");
+  // 2) 초기 즉시 렌더(집계 종목인 경우) 또는 조회 중 상태
+  const activeCount = (state.payload?.managers_config || []).length;
+  if (titleEl && activeCount) {
+    titleEl.textContent = `🎙️ 1군 ${activeCount}인 매니저 의견 · 방송 근거`;
+  }
+
+  if (stockObj && Array.isArray(stockObj.mentions) && stockObj.mentions.length) {
+    const scoreText = stockObj.score > 0 ? `+${stockObj.score.toFixed(1)}` : stockObj.score.toFixed(1);
+    if (meta) meta.textContent = `직접 언급 ${stockObj.mention_count}인 · 합산 점수 ${scoreText}`;
+    strip.innerHTML = stockObj.mentions
+      .map((m) => {
+        const ab = ACTION_BADGE[m.action] || ACTION_BADGE.watch;
+        return `
+          <div class="sa-mgr-mini is-direct">
+            <div class="sa-mgr-mini-top">
+              <strong>${escapeHtml(m.manager)} <span class="manager-date">${escapeHtml(m.date)}</span></strong>
+              <span class="badge ${ab.cls}">${ab.label}</span>
+            </div>
+            ${m.price_notes ? `<div class="mention-price" style="margin-bottom:4px;">💡 ${escapeHtml(m.price_notes)}</div>` : ""}
+            <div class="sa-mgr-mini-thesis">${escapeHtml(m.thesis)}</div>
+          </div>`;
+      })
+      .join("");
+    return;
+  }
+
+  if (isLoading) {
+    if (meta) meta.textContent = "조회 중...";
+    strip.innerHTML = `<div class="sa-loading-inline" style="grid-column:1/-1;">1군 매니저 최근 방송·RSS·섹터 의견을 조회하는 중...</div>`;
+  } else {
+    if (meta) meta.textContent = "직접 언급 없음";
+    strip.innerHTML = `<div class="sa-loading-inline" style="grid-column:1/-1;">1군 매니저 최근 방송에서 직접 언급된 내역이 없습니다.</div>`;
+  }
 }
 
 function renderSaCandles(candleRes) {
@@ -3534,7 +3820,7 @@ async function openStockAnalysisModal(stockName, ticker = "", sector = "") {
     b.classList.toggle("active", b.dataset.tf === "day");
   });
 
-  renderSaManagers(stockObj);
+  renderSaManagers(stockObj, null, !state.isStaticMode);
   renderSaOnePageBrief(null);
 
   modal.classList.add("open");
@@ -3545,6 +3831,7 @@ async function openStockAnalysisModal(stockName, ticker = "", sector = "") {
   if (state.isStaticMode) {
     const snap = state.staticBundle?.stock_snapshots?.[resolvedTicker] || null;
     if (snap) {
+      renderSaManagers(stockObj, snap.tier1_opinions || null, false);
       renderSaTrafficLights(snap.judgment?.signals || []);
       renderSaOnePageBrief(snap.cached_brief || null);
       renderSaCandles(snap.candles);
@@ -3552,6 +3839,7 @@ async function openStockAnalysisModal(stockName, ticker = "", sector = "") {
       renderSaIntel(snap.intel);
       renderSaTaerin(snap.taerin);
     } else {
+      renderSaManagers(stockObj, null, false);
       document.getElementById("saTrafficLights").innerHTML =
         `<div class="sa-loading-inline">모바일 정적 웹(GitHub Pages) 모드입니다. 실시간 캔들·뉴스·MYBOX·포카라·AI 브리핑은 PC 로컬 앱에서 자동 조회됩니다.</div>`;
       document.getElementById("saCandleChart").innerHTML = `<div class="sa-loading-inline">PC 로컬 실행 시 실시간 차트 표시</div>`;
@@ -3574,6 +3862,7 @@ async function openStockAnalysisModal(stockName, ticker = "", sector = "") {
     const data = await res.json();
     if (mySeq !== saState.reqSeq) return;
 
+    renderSaManagers(stockObj, data.tier1_opinions || null, false);
     renderSaTrafficLights(data.judgment?.signals || []);
     renderSaOnePageBrief(data.cached_brief || null);
     renderSaCandles(data.candles);
@@ -3582,6 +3871,7 @@ async function openStockAnalysisModal(stockName, ticker = "", sector = "") {
     renderSaTaerin(data.taerin);
   } catch (err) {
     if (mySeq !== saState.reqSeq) return;
+    renderSaManagers(stockObj, null, false);
     document.getElementById("saTrafficLights").innerHTML =
       `<div class="sa-loading-inline" style="color:var(--red-text);">분석 데이터 조회 오류: ${escapeHtml(err.message)}</div>`;
   }
@@ -3647,7 +3937,7 @@ async function requestSaOnePageBrief(force = false) {
   }
 }
 
-async function requestSaPokara() {
+async function requestSaPokara(force = false) {
   if (state.isStaticMode) {
     showToast("포카라 실시간 분석은 PC 로컬 모드에서 지원됩니다.");
     return;
@@ -3668,6 +3958,7 @@ async function requestSaPokara() {
 
   try {
     const qs = new URLSearchParams({ name: saState.name, sector: saState.sector });
+    if (force) qs.set("force", "1");
     const res = await fetch(`/api/stock/pokara?${qs.toString()}`);
     const data = await res.json();
 
@@ -3676,7 +3967,7 @@ async function requestSaPokara() {
       return;
     }
     if (meta) {
-      meta.textContent = `검색어: ${data.matched_query} · ${data.logged_in ? "로그인 세션 OK" : "미로그인(미리보기)"}`;
+      meta.textContent = `검색어: ${data.matched_query} · ${data.logged_in ? "✅ 로그인 세션 OK" : "미로그인(미리보기)"}`;
     }
 
     const arts = data.articles || [];
@@ -3695,7 +3986,7 @@ async function requestSaPokara() {
       sumEl.style.display = "";
       sumEl.innerHTML = `
         <h4>📌 <a href="${escapeHtml(feat.url)}" target="_blank" rel="noopener">${escapeHtml(feat.title)}</a> <span class="muted" style="font-size:11.5px;">(${escapeHtml(feat.date || "")})</span></h4>
-        ${data.paywalled ? `<div class="sa-pill warn" style="margin-bottom:6px;">구독 세션 만료/유료 잠금 감지 — 006 앱에서 네이버 QR 재로그인 필요</div>` : ""}
+        ${data.paywalled ? `<div class="sa-pill warn" style="margin-bottom:6px;">구독 세션 만료/미리보기 상태 — 우측 상단 [🔑 네이버 로그인]을 눌러 로그인하면 전체 본문이 요약됩니다.</div>` : ""}
         ${s.lead ? `<p style="margin:0 0 6px;">${escapeHtml(s.lead)}</p>` : ""}
         ${s.highlights?.length ? `<strong>핵심 포인트</strong><ul>${s.highlights.map((h) => `<li>${escapeHtml(h)}</li>`).join("")}</ul>` : ""}
         ${s.risks?.length ? `<strong style="display:block;margin-top:6px;color:var(--yellow-text);">주의/리스크</strong><ul>${s.risks.map((r) => `<li>${escapeHtml(r)}</li>`).join("")}</ul>` : ""}
@@ -3723,6 +4014,106 @@ async function requestSaPokara() {
   }
 }
 
+let naverQrPollTimer = null;
+
+function closeNaverQrModal(cancelBackend = true) {
+  if (naverQrPollTimer) {
+    clearInterval(naverQrPollTimer);
+    naverQrPollTimer = null;
+  }
+  const modal = document.getElementById("naverQrModal");
+  if (modal) modal.style.display = "none";
+  if (cancelBackend && !state.isStaticMode) {
+    fetch("/api/pokara/qr/cancel", { method: "POST" }).catch(() => {});
+  }
+}
+
+async function startNaverQrFlow() {
+  const modal = document.getElementById("naverQrModal");
+  const msgEl = document.getElementById("naverQrMsg");
+  const imgBox = document.getElementById("naverQrImgBox");
+  const cWrap = document.getElementById("naverQrConfirmWrap");
+  const cNum = document.getElementById("naverQrConfirmNum");
+  const meta = document.getElementById("saPokaraMeta");
+  if (!modal) return;
+
+  if (naverQrPollTimer) {
+    clearInterval(naverQrPollTimer);
+    naverQrPollTimer = null;
+  }
+
+  modal.style.display = "flex";
+  if (msgEl) msgEl.textContent = "네이버 QR 로그인 코드를 생성하는 중입니다 (약 3~5초)...";
+  if (cWrap) cWrap.style.display = "none";
+  if (imgBox) imgBox.innerHTML = `<div class="sa-loading-inline">⏳ QR 코드 불러오는 중...</div>`;
+
+  try {
+    const res = await fetch("/api/pokara/qr/start", { method: "POST" });
+    const data = await res.json();
+    if (!data.ok) {
+      if (msgEl) msgEl.textContent = data.error || "QR 시작 실패";
+      return;
+    }
+  } catch (err) {
+    if (msgEl) msgEl.textContent = `QR 요청 오류: ${err.message}`;
+    return;
+  }
+
+  const poll = async () => {
+    try {
+      const res = await fetch("/api/pokara/qr/status");
+      const st = await res.json();
+      if (msgEl && st.message) msgEl.textContent = st.message;
+
+      if (st.confirm_num && cWrap && cNum) {
+        cNum.textContent = st.confirm_num;
+        cWrap.style.display = "";
+      } else if (cWrap) {
+        cWrap.style.display = "none";
+      }
+
+      if (st.qr_b64 && imgBox) {
+        imgBox.innerHTML = `<img src="data:image/png;base64,${st.qr_b64}" alt="네이버 QR 로그인" class="naver-qr-img" />`;
+      }
+
+      if (st.state === "logged_in") {
+        closeNaverQrModal(false);
+        showToast("✅ 네이버 QR 로그인 완료! 포카라 전체 본문을 불러옵니다.");
+        if (meta) meta.textContent = "✅ 로그인 세션 OK";
+        await requestSaPokara(true);
+      } else if (st.state === "error") {
+        if (naverQrPollTimer) {
+          clearInterval(naverQrPollTimer);
+          naverQrPollTimer = null;
+        }
+        if (imgBox && !st.qr_b64) {
+          imgBox.innerHTML = `<div class="sa-loading-inline" style="color:var(--red-text);">${escapeHtml(st.message || "QR 오류")}</div>`;
+        }
+      }
+    } catch {
+      // transient poll error ignored
+    }
+  };
+
+  setTimeout(poll, 1200);
+  naverQrPollTimer = setInterval(poll, 1800);
+}
+
+async function requestSaNaverLogin() {
+  if (state.isStaticMode) {
+    showToast("네이버 QR 로그인은 PC 로컬 모드에서 지원됩니다.");
+    return;
+  }
+  await startNaverQrFlow();
+}
+
+document.getElementById("btnCloseNaverQr")?.addEventListener("click", () => closeNaverQrModal(true));
+document.getElementById("btnCancelNaverQr")?.addEventListener("click", () => closeNaverQrModal(true));
+document.getElementById("btnRetryNaverQr")?.addEventListener("click", () => startNaverQrFlow());
+document.getElementById("naverQrModal")?.addEventListener("click", (e) => {
+  if (e.target.id === "naverQrModal") closeNaverQrModal(true);
+});
+
 document.getElementById("btnCloseSaModal")?.addEventListener("click", closeStockAnalysisModal);
 document.getElementById("stockAnalysisModal")?.addEventListener("click", (e) => {
   if (e.target.id === "stockAnalysisModal") closeStockAnalysisModal();
@@ -3735,7 +4126,8 @@ document.querySelectorAll(".sa-tf-btn").forEach((btn) => {
 });
 document.getElementById("btnSaGenBrief")?.addEventListener("click", () => requestSaOnePageBrief(false));
 document.getElementById("btnSaForceBrief")?.addEventListener("click", () => requestSaOnePageBrief(true));
-document.getElementById("btnSaPokara")?.addEventListener("click", requestSaPokara);
+document.getElementById("btnSaPokara")?.addEventListener("click", () => requestSaPokara(false));
+document.getElementById("btnSaNaverLogin")?.addEventListener("click", requestSaNaverLogin);
 
 
 /* ==================== GLOBAL STOCK SEARCH BAR ==================== */
@@ -3860,4 +4252,195 @@ document.getElementById("btnSaPokara")?.addEventListener("click", requestSaPokar
   document.addEventListener("click", (e) => {
     if (!wrap.contains(e.target)) closeDrop();
   });
+})();
+
+/* ---------- AI Q&A Assistant Tab (💬 질문하기) ---------- */
+(function initAskAssistant() {
+  const form = document.getElementById("askForm");
+  const input = document.getElementById("askInput");
+  const sendBtn = document.getElementById("btnAskSend");
+  const clearBtn = document.getElementById("btnAskClear");
+  const messagesEl = document.getElementById("askMessages");
+  const engineBadge = document.getElementById("askEngineBadge");
+  const sidebarBtn = document.getElementById("btnSidebarAsk");
+  const suggWrap = document.getElementById("askSuggestions");
+  if (!form || !input || !messagesEl) return;
+
+  let askHistory = [];
+  let isSending = false;
+
+  function renderWelcome() {
+    messagesEl.innerHTML = `
+      <div class="ask-msg ask-msg-ai">
+        <div class="ask-msg-meta"><strong>🤖 종목선정기 AI 어시스턴트</strong> · <span>대기 중</span></div>
+        <div class="ask-msg-body md-report">
+          <p>안녕하세요! 1군·2군 매니저 방송 근거, 리그 성적표, 섹터 컨센서스, 밸류체인 데이터를 바탕으로 궁금한 점을 바로 분석해 드립니다.</p>
+          <p>위의 <strong>추천 질문 버튼</strong>을 눌러보거나, 아래 입력창에 매니저 이름·섹터·종목명을 넣어 자유롭게 질문해 보세요.</p>
+        </div>
+      </div>`;
+  }
+
+  function appendUserMsg(text) {
+    const div = document.createElement("div");
+    div.className = "ask-msg ask-msg-user";
+    div.innerHTML = `
+      <div class="ask-msg-meta"><strong>나</strong></div>
+      <div class="ask-msg-body">${escapeHtml(text).replace(/\n/g, "<br>")}</div>`;
+    messagesEl.appendChild(div);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+
+  function appendLoadingMsg() {
+    const div = document.createElement("div");
+    div.className = "ask-msg ask-msg-ai ask-msg-loading";
+    div.innerHTML = `
+      <div class="ask-msg-meta"><strong>🤖 종목선정기 AI 어시스턴트</strong> · <span>분석 중...</span></div>
+      <div class="ask-msg-body">1군 매니저 방송 근거·랭킹·섹터 데이터를 조회하고 있습니다...</div>`;
+    messagesEl.appendChild(div);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+    return div;
+  }
+
+  function renderAiMsg(targetEl, data) {
+    targetEl.classList.remove("ask-msg-loading");
+    const isGemini = String(data.engine || "").startsWith("gemini");
+    const engLabel = isGemini ? `✨ ${data.engine}` : "📊 자체 데이터 분석 엔진";
+    if (engineBadge) {
+      engineBadge.className = `badge ${isGemini ? "badge-green" : "badge-blue"}`;
+      engineBadge.textContent = isGemini ? "Gemini AI 활성" : "데이터 분석 엔진";
+    }
+
+    const bodyHtml = typeof renderMarkdown === "function"
+      ? renderMarkdown(data.answer_md || "")
+      : `<p>${escapeHtml(data.answer_md || "")}</p>`;
+
+    const stocks = Array.isArray(data.mentioned_stocks) ? data.mentioned_stocks : [];
+    const chipsHtml = stocks.length
+      ? `<div class="ask-stock-chips">
+          <span class="ask-stock-chips-label">📊 심층분석 바로열기:</span>
+          ${stocks
+            .map((st) => {
+              const chg = typeof st.change_pct === "number"
+                ? ` <em class="${st.change_pct >= 0 ? "price-up" : "price-down"}">${st.change_pct >= 0 ? "+" : ""}${st.change_pct.toFixed(1)}%</em>`
+                : "";
+              return `<button type="button" class="ask-stock-chip" data-name="${escapeHtml(st.name)}" data-ticker="${escapeHtml(st.ticker || "")}" data-sector="${escapeHtml(st.sector || "")}">${escapeHtml(st.name)}${chg}</button>`;
+            })
+            .join("")}
+        </div>`
+      : "";
+
+    const geminiHint = !isGemini && !state.isStaticMode
+      ? `<div class="ask-engine-hint">💡 <code>.env</code>에 <code>GEMINI_API_KEY</code>를 설정하면 자연어 대화형 Gemini AI 모드가 자동으로 활성화됩니다.</div>`
+      : "";
+
+    targetEl.innerHTML = `
+      <div class="ask-msg-meta"><strong>🤖 종목선정기 AI 어시스턴트</strong> · <span>${escapeHtml(engLabel)}</span></div>
+      <div class="ask-msg-body md-report">${bodyHtml}</div>
+      ${chipsHtml}
+      ${geminiHint}`;
+
+    targetEl.querySelectorAll(".ask-stock-chip").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        openStockAnalysisModal(btn.dataset.name, btn.dataset.ticker, btn.dataset.sector);
+      });
+    });
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+
+  async function submitQuestion(rawText) {
+    const q = (rawText || "").trim();
+    if (!q || isSending) return;
+
+    if (state.isStaticMode) {
+      appendUserMsg(q);
+      const loadingEl = appendLoadingMsg();
+      renderAiMsg(loadingEl, {
+        engine: "static_notice",
+        answer_md: "모바일 정적 웹(GitHub Pages) 모드에서는 실시간 AI Q&A 서버가 동작하지 않습니다. PC 로컬 앱(`run_app.bat`)에서 이용해 주세요.",
+        mentioned_stocks: [],
+      });
+      return;
+    }
+
+    isSending = true;
+    input.value = "";
+    if (sendBtn) {
+      sendBtn.disabled = true;
+      sendBtn.textContent = "분석 중...";
+    }
+
+    appendUserMsg(q);
+    const loadingEl = appendLoadingMsg();
+
+    try {
+      const res = await fetch("/api/ask", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question: q, history: askHistory.slice(-6) }),
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        renderAiMsg(loadingEl, {
+          engine: "error",
+          answer_md: `⚠️ 답변 생성 중 오류가 발생했습니다: ${data.error || "알 수 없는 오류"}`,
+          mentioned_stocks: [],
+        });
+      } else {
+        renderAiMsg(loadingEl, data);
+        askHistory.push({ role: "user", text: q });
+        askHistory.push({ role: "ai", text: (data.answer_md || "").slice(0, 500) });
+      }
+    } catch (err) {
+      renderAiMsg(loadingEl, {
+        engine: "error",
+        answer_md: `⚠️ 서버 통신 오류: ${err.message}`,
+        mentioned_stocks: [],
+      });
+    } finally {
+      isSending = false;
+      if (sendBtn) {
+        sendBtn.disabled = false;
+        sendBtn.textContent = "질문 보내기 ↵";
+      }
+      input.focus();
+    }
+  }
+
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    submitQuestion(input.value);
+  });
+
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      submitQuestion(input.value);
+    }
+  });
+
+  if (suggWrap) {
+    suggWrap.querySelectorAll(".ask-chip").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        submitQuestion(btn.dataset.q || btn.textContent);
+      });
+    });
+  }
+
+  if (clearBtn) {
+    clearBtn.addEventListener("click", () => {
+      askHistory = [];
+      renderWelcome();
+      input.focus();
+    });
+  }
+
+  if (sidebarBtn) {
+    sidebarBtn.addEventListener("click", () => {
+      switchTab("ask");
+      if (typeof closeMobileCalDrawer === "function") closeMobileCalDrawer();
+      setTimeout(() => input.focus(), 60);
+    });
+  }
+
+  renderWelcome();
 })();
