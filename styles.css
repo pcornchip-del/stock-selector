@@ -3259,3 +3259,339 @@ html[data-theme="light"] .vc-node.reported {
     width: 100%;
   }
 }
+
+
+/* ---------- Full Manager League & Weight System ---------- */
+.league-summary-banner {
+  margin-bottom: 16px;
+}
+
+.league-banner-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 12px;
+}
+
+.league-banner-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+}
+
+.league-banner-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.league-banner-val {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.league-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.league-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.league-chip.promo {
+  border-color: rgba(34, 197, 94, 0.38);
+  background: var(--green-bg);
+  color: var(--green-text);
+}
+
+.league-chip.releg {
+  border-color: rgba(245, 158, 11, 0.4);
+  background: var(--yellow-bg);
+  color: var(--yellow-text);
+}
+
+.weight-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--blue-bg);
+  color: var(--blue-text);
+  vertical-align: middle;
+}
+
+.weight-pill.weight-gold {
+  background: var(--yellow-bg);
+  color: var(--yellow-text);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.weight-pill.weight-risk {
+  background: var(--accent-weekly-bg);
+  color: var(--accent-weekly);
+}
+
+.score-raw-sub {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--muted);
+  line-height: 1.2;
+}
+
+.sc-kpi-row-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+}
+
+.btn-xs {
+  padding: 3px 8px;
+  font-size: 11px;
+  border-radius: 6px;
+}
+
+.league-season-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.sc-style-row,
+.league-style-top,
+.league-style-secs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.sc-style-row {
+  margin-bottom: 8px;
+}
+
+.league-style-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.style-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1.5px 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--teal-bg);
+  color: var(--teal-text);
+}
+
+.trait-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1.5px 6px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: var(--surface-2);
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+
+.sector-mini {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  color: var(--text-soft);
+  background: var(--code-bg);
+}
+
+.rank-delta {
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.1;
+  margin-top: 2px;
+}
+
+.rank-delta.rank-open {
+  color: var(--muted);
+}
+
+.rank-delta.rank-up {
+  color: var(--green-text);
+}
+
+.rank-delta.rank-down {
+  color: var(--red-text);
+}
+
+
+/* ---------- Recommended Videos Grid (25 Managers) ---------- */
+.rec-vid-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 14px;
+}
+
+.rec-vid-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.rec-vid-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--primary);
+}
+
+.rec-thumb-wrap {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 9;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.rec-thumb-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.rec-score-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  background: rgba(15, 23, 42, 0.86);
+  color: #fbbf24;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+}
+
+.rec-date-badge {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(15, 23, 42, 0.82);
+  color: #e2e8f0;
+}
+
+.rec-vid-body {
+  padding: 11px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  flex: 1;
+}
+
+.rec-vid-mgr {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 12.5px;
+}
+
+.rec-vid-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+  text-decoration: none;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.rec-vid-title:hover {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+.rec-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.rec-reason-pill {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  color: var(--text-soft);
+  border: 1px solid var(--border);
+}
+
+.rec-stocks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.rec-stock-btn {
+  border: 1px solid var(--border);
+  background: var(--blue-bg);
+  color: var(--blue-text);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.rec-stock-btn:hover {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+}
+
+.rec-reason-desc {
+  font-size: 11.8px;
+  line-height: 1.42;
+  color: var(--text-soft);
+  background: var(--surface-2);
+  border-left: 2.5px solid var(--primary);
+  padding: 5px 8px;
+  border-radius: 4px;
+}
+
+.rec-breakdown {
+  font-size: 10.5px;
+  color: var(--muted);
+  line-height: 1.35;
+}
