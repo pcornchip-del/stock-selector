@@ -1,4 +1,10 @@
-const MANAGERS_ORDER = ["김준호", "최현덕", "이창원", "김태윤", "신광섭"];
+const DEFAULT_MANAGERS_ORDER = ["김동호", "이효근", "이창원", "이형빈", "조기준", "신광섭"];
+
+function getActiveManagers() {
+  const cfgs = state.payload?.managers_config || [];
+  if (cfgs.length) return cfgs.map((m) => m.name);
+  return DEFAULT_MANAGERS_ORDER;
+}
 
 const STANCE_META = {
   bullish: { label: "강세", cls: "badge-green" },
@@ -46,6 +52,8 @@ let state = {
   selectedKind: "daily",
   portfolio: {},
   scorecardMgr: "all",
+  leagueTierFilter: "all",
+  recVidFilter: "all",
 };
 
 /* ---------- Prices, Sparkline & Portfolio Helpers ---------- */
@@ -1544,6 +1552,7 @@ function applyStaticModeUI() {
     "btnMobileInfo",
     "btnRefreshPrices",
     "btnRefreshPricesInTab",
+    "btnRunLeagueScreen",
     "btnSyncNew",
     "btnPublishGithub",
     "btnReaggregate",
@@ -1611,10 +1620,21 @@ function renderAll() {
   `;
 
   initPortfolio(state.payload.portfolio || {});
+  const activeMgrs = getActiveManagers();
+  const titleEl = document.getElementById("appMainTitle");
+  const subEl = document.getElementById("appMainSubtitle");
+  const badgeEl = document.getElementById("sidebarBrandBadge");
+  const sideSubEl = document.getElementById("sidebarSubTitle");
+  if (titleEl) titleEl.textContent = `1군 ${activeMgrs.length}인 매니저 종목선정기`;
+  if (subEl) subEl.textContent = `${activeMgrs.join(" · ")} 통합 대시보드 (전체 25인 리그)`;
+  if (badgeEl) badgeEl.textContent = `${activeMgrs.length}M`;
+  if (sideSubEl) sideSubEl.textContent = `1군 ${activeMgrs.length}인 교차검증 · 25인 리그`;
+
   renderThermometer(aggregated.market_views, managers_config);
   populateSectorFilter(stocks);
   renderStockTable();
   renderScorecard();
+  renderRecommendedVideos();
   renderEvents(aggregated.upcoming_events || []);
   renderRules(rules_by_manager || {});
 
@@ -1690,7 +1710,7 @@ function renderThermometer(views, configs, dateLabel = "주간 최신 기준") {
     ? `⚠️ <strong>리스크 브레이크 발동 (${escapeHtml(bearView.manager)} · ${escapeHtml(bearView.date)})</strong>: ${escapeHtml(bearView.summary)}`
     : `✅ ${escapeHtml(dateLabel)} 참여 매니저(${views.length}인) 전원 강세/중립 구간입니다.`;
 
-  const ordered = MANAGERS_ORDER.map((name) => views.find((v) => v.manager === name)).filter(Boolean);
+  const ordered = getActiveManagers().map((name) => views.find((v) => v.manager === name)).filter(Boolean);
   document.getElementById("managerGrid").innerHTML = ordered
     .map((v) => {
       const st = STANCE_META[v.stance] || STANCE_META.neutral;
@@ -1760,11 +1780,41 @@ function getFilteredStocks() {
 }
 
 function renderStockTable() {
+  const activeMgrs = getActiveManagers();
+  const headRow = document.getElementById("stockTableHeadRow");
+  if (headRow) {
+    const tier1Weights = state.payload?.scorecard?.league?.tier1_weights || {};
+    const mgrHeaders = activeMgrs
+      .map((mgr) => {
+        const wInfo = tier1Weights[mgr];
+        const tag =
+          wInfo?.slot_type === "risk_brake"
+            ? " 🛡️"
+            : wInfo?.tier1_rank === 1
+            ? " 🥇"
+            : wInfo?.tier1_rank === 2
+            ? " 🥈"
+            : wInfo?.tier1_rank === 3
+            ? " 🥉"
+            : "";
+        return `<th>${escapeHtml(mgr)}${tag}</th>`;
+      })
+      .join("");
+    headRow.innerHTML = `
+      <th>종목</th>
+      <th>섹터</th>
+      <th class="num">현재가 / 5일</th>
+      <th class="num" title="1군 성적 가중치가 반영된 컨센서스 점수">가중 점수</th>
+      <th>시그널</th>
+      ${mgrHeaders}
+    `;
+  }
+
   const rows = getFilteredStocks();
   const tbody = document.getElementById("stockTableBody");
 
   if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="10" style="text-align:center;padding:28px;color:var(--muted);">조건에 맞는 종목이 없습니다.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="${5 + activeMgrs.length}" style="text-align:center;padding:28px;color:var(--muted);">조건에 맞는 종목이 없습니다.</td></tr>`;
     return;
   }
 
@@ -1773,6 +1823,11 @@ function renderStockTable() {
       const sig = SIGNAL_BADGE[s.signal] || SIGNAL_BADGE.single_or_watch;
       const scoreCls = s.score > 0 ? "score-pos" : s.score < 0 ? "score-neg" : "score-zero";
       const scoreText = s.score > 0 ? `+${s.score.toFixed(1)}` : s.score.toFixed(1);
+      const hasWeightDiff =
+        typeof s.raw_score === "number" && Math.abs(s.score - s.raw_score) >= 0.05;
+      const rawSubHtml = hasWeightDiff
+        ? `<div class="score-raw-sub" title="가중치 적용 전 기본 합산 점수">기본 ${s.raw_score > 0 ? "+" : ""}${s.raw_score.toFixed(1)}</div>`
+        : "";
       const mentionByMgr = Object.fromEntries(s.mentions.map((m) => [m.manager, m]));
       const isSelected = state.selectedStock === s.name;
       const pf = state.portfolio?.[s.name];
@@ -1793,7 +1848,7 @@ function renderStockTable() {
           </div>`
         : `<span class="muted" style="font-size:11.5px;">—</span>`;
 
-      const mgrCells = MANAGERS_ORDER.map((mgr) => {
+      const mgrCells = activeMgrs.map((mgr) => {
         const m = mentionByMgr[mgr];
         if (!m) return `<td style="color:var(--muted);opacity:0.4;">—</td>`;
         const ab = ACTION_BADGE[m.action] || ACTION_BADGE.watch;
@@ -1808,7 +1863,7 @@ function renderStockTable() {
           </td>
           <td style="color:var(--muted);font-size:12px;">${escapeHtml(s.sector)}</td>
           <td class="num">${priceCellHtml}</td>
-          <td class="num ${scoreCls}">${scoreText}</td>
+          <td class="num ${scoreCls}">${scoreText}${rawSubHtml}</td>
           <td><span class="badge ${sig.cls}">${sig.label}</span></td>
           ${mgrCells}
         </tr>
@@ -1851,6 +1906,11 @@ function selectStock(name) {
 
   const sig = SIGNAL_BADGE[stock.signal] || SIGNAL_BADGE.single_or_watch;
   const scoreText = stock.score > 0 ? `+${stock.score.toFixed(1)}` : stock.score.toFixed(1);
+  const rawScoreNote =
+    typeof stock.raw_score === "number" && Math.abs(stock.score - stock.raw_score) >= 0.05
+      ? ` (기본 ${stock.raw_score > 0 ? "+" : ""}${stock.raw_score.toFixed(1)})`
+      : "";
+  const tier1Weights = state.payload?.scorecard?.league?.tier1_weights || {};
   const pInfo = getPriceInfo(stock.ticker, stock.name);
   const pf = state.portfolio?.[stock.name] || { status: "none", avg_price: 0, qty: 0, memo: "" };
   const timelineMap = state.payload?.stock_timelines?.[stock.name] || {};
@@ -1881,7 +1941,7 @@ function selectStock(name) {
     `;
   }
 
-  const timelineRows = MANAGERS_ORDER.filter((m) => timelineMap[m]?.length)
+  const timelineRows = getActiveManagers().filter((m) => timelineMap[m]?.length)
     .map((mgr) => {
       const steps = timelineMap[mgr]
         .map((st) => {
@@ -1911,7 +1971,7 @@ function selectStock(name) {
     <div class="detail-header">
       <div>
         <h3>${escapeHtml(stock.name)} ${stock.ticker ? `<span class="stock-ticker">${escapeHtml(stock.ticker)}</span>` : ""}</h3>
-        <div class="subtitle">${escapeHtml(stock.sector)} · 언급 ${stock.mention_count}인 · 점수 ${scoreText}</div>
+        <div class="subtitle">${escapeHtml(stock.sector)} · 언급 ${stock.mention_count}인 · 가중점수 ${scoreText}${rawScoreNote}</div>
       </div>
       <span class="badge ${sig.cls}">${sig.label}</span>
     </div>
@@ -1942,10 +2002,19 @@ function selectStock(name) {
     ${stock.mentions
       .map((m) => {
         const ab = ACTION_BADGE[m.action] || ACTION_BADGE.watch;
+        const wInfo = tier1Weights[m.manager];
+        const wVal = typeof m.weight === "number" ? m.weight : wInfo?.weight || 1.0;
+        const rankBadge = wInfo
+          ? wInfo.slot_type === "risk_brake"
+            ? `<span class="weight-pill weight-risk" title="리스크 브레이크 전담 슬롯">🛡️ 리스크 ${wVal.toFixed(2)}x</span>`
+            : `<span class="weight-pill ${wInfo.tier1_rank === 1 ? "weight-gold" : ""}" title="1군 성적 ${wInfo.tier1_rank || "-"}위 · 종합 ${wInfo.composite_score}점">${
+                wInfo.tier1_rank === 1 ? "🥇" : wInfo.tier1_rank === 2 ? "🥈" : wInfo.tier1_rank === 3 ? "🥉" : ""
+              }${wInfo.tier1_rank ? `${wInfo.tier1_rank}위 · ` : ""}${wVal.toFixed(2)}x</span>`
+          : "";
         return `
           <div class="mention-card">
             <div class="mention-top">
-              <strong>${escapeHtml(m.manager)} <span class="manager-date">${escapeHtml(m.date)}</span></strong>
+              <strong>${escapeHtml(m.manager)} ${rankBadge} <span class="manager-date">${escapeHtml(m.date)}</span></strong>
               <span class="badge ${ab.cls}">${ab.label}</span>
             </div>
             ${m.price_notes ? `<div class="mention-price">💡 ${escapeHtml(m.price_notes)}</div>` : ""}
@@ -1982,14 +2051,76 @@ function selectStock(name) {
   });
 }
 
-/* ---------- Scorecard (Manager & Sector Hit Rate) ---------- */
+/* ---------- Scorecard & Full Manager League (Tier 1 / Tier 2 + Weights) ---------- */
 function renderScorecard() {
-  const sc = state.payload?.scorecard || { by_manager: [], by_sector: [] };
+  const sc = state.payload?.scorecard || { by_manager: [], all_managers: [], by_sector: [], league: {} };
+  const league = sc.league || {};
+  const settings = league.settings || {};
+  const rw = settings.rank_weights || {};
+  const allManagers = sc.all_managers?.length ? sc.all_managers : sc.by_manager || [];
+
   const timeEl = document.getElementById("scorecardPriceTime");
   if (timeEl) {
     timeEl.textContent = state.payload?.prices?.updated_at || "미조회";
   }
 
+  // 1) 승강제 & 가중치 요약 배너
+  const bannerEl = document.getElementById("leagueSummaryBanner");
+  if (bannerEl) {
+    const promoHtml = (league.promotion_candidates || []).length
+      ? league.promotion_candidates
+          .map(
+            (c, i) =>
+              `<span class="league-chip promo">${i + 1}. <strong>${escapeHtml(c.manager)}</strong> (${c.composite_score}점 · ${formatPct(
+                c.avg_return
+              )} · ${c.tracked_count}종목)</span>`
+          )
+          .join("")
+      : `<span class="muted">2군 스크리닝 실행 후 승격 후보가 표시됩니다.</span>`;
+
+    const relegHtml = (league.relegation_watch || []).length
+      ? league.relegation_watch
+          .map(
+            (c) =>
+              `<span class="league-chip releg"><strong>${escapeHtml(c.manager)}</strong> (${c.tier1_rank}위 · ${c.composite_score}점)</span>`
+          )
+          .join("")
+      : `<span class="muted">해당 없음</span>`;
+
+    const seasonInfo = league.season || {};
+    const seasonTag = seasonInfo.season
+      ? `<span class="badge badge-green" style="margin-right:6px;">🏟️ ${escapeHtml(seasonInfo.season)}</span><span class="muted" style="font-size:11.5px;">공식 등록 ${escapeHtml(
+          seasonInfo.latest_date || "-"
+        )} · 순위 확정 ${league.ranked_count || 0}/${allManagers.length}명</span>`
+      : "";
+
+    bannerEl.innerHTML = `
+      ${seasonTag ? `<div class="league-season-strip">${seasonTag}</div>` : ""}
+      <div class="league-banner-grid">
+        <div class="league-banner-box">
+          <div class="league-banner-label">⚖️ 1군 성적 가중치 규칙 (상한 ${Number(settings.weight_cap || 1.4).toFixed(2)}x)</div>
+          <div class="league-banner-val">
+            <span class="weight-pill weight-gold">🥇1위 ${Number(rw["1"] || 1.35).toFixed(2)}x</span>
+            <span class="weight-pill">🥈2위 ${Number(rw["2"] || 1.2).toFixed(2)}x</span>
+            <span class="weight-pill">🥉3위 ${Number(rw["3"] || 1.1).toFixed(2)}x</span>
+            <span class="weight-pill">4~5위 ${Number(rw["4"] || 1.0).toFixed(2)}x</span>
+            <span class="weight-pill weight-risk">🛡️리스크 ${Number(rw["risk_brake"] || 1.0).toFixed(2)}x</span>
+          </div>
+          <div class="muted" style="font-size:11.5px;margin-top:4px;">
+            전체 풀 ${allManagers.length}명 (1군 ${league.tier1_count || sc.by_manager.length}명 · 2군 ${league.tier2_count || 0}명, 추적 ${league.tier2_tracked_count || 0}명) · 종합점수 = 보정적중률 40% + 평균수익률 35% + 하방방어 15% + 표본 10%
+          </div>
+        </div>
+        <div class="league-banner-box">
+          <div class="league-banner-label">🚀 2군 승격 유력 후보 (Top 3)</div>
+          <div class="league-chip-row">${promoHtml}</div>
+          <div class="league-banner-label" style="margin-top:8px;">⚠️ 1군 하위 점검 대상</div>
+          <div class="league-chip-row">${relegHtml}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  // 2) 1군 정예 성적 카드
   const mgrGrid = document.getElementById("scorecardMgrGrid");
   if (!mgrGrid) return;
 
@@ -1999,9 +2130,23 @@ function renderScorecard() {
   }
 
   mgrGrid.innerHTML = sc.by_manager
-    .map((m, idx) => {
-      const medal = idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : `${idx + 1}위`;
+    .map((m) => {
+      const isRisk = m.slot_type === "risk_brake";
+      const rankNum = m.tier1_rank;
+      const medal = isRisk
+        ? "🛡️"
+        : rankNum === 1
+        ? "🥇"
+        : rankNum === 2
+        ? "🥈"
+        : rankNum === 3
+        ? "🥉"
+        : `${rankNum || "-"}위`;
       const isSelected = state.scorecardMgr === m.manager;
+      const wVal = Number(m.weight || 1.0);
+      const weightBadge = isRisk
+        ? `<span class="weight-pill weight-risk">리스크 ${wVal.toFixed(2)}x</span>`
+        : `<span class="weight-pill ${rankNum === 1 ? "weight-gold" : ""}">${wVal.toFixed(2)}x</span>`;
       const best = m.best_pick
         ? `${escapeHtml(m.best_pick.name)} <strong class="${priceTrendClass(m.best_pick.return_pct)}">${formatPct(
             m.best_pick.return_pct
@@ -2012,25 +2157,40 @@ function renderScorecard() {
             m.worst_pick.return_pct
           )}</strong>`
         : "—";
+      const d5Text = m.avg_d5_return !== null && m.avg_d5_return !== undefined ? formatPct(m.avg_d5_return) : "—";
+      const styleLine = m.style_tag
+        ? `<div class="sc-style-row"><span class="style-pill">${escapeHtml(m.style_tag)}</span>${
+            (m.top_sectors || []).slice(0, 2).map((sec) => `<span class="sector-mini">${escapeHtml(sec)}</span>`).join("")
+          }</div>`
+        : "";
       return `
-        <div class="scorecard-mgr-card ${isSelected ? "active" : ""}" data-sc-mgr="${escapeHtml(m.manager)}">
+        <div class="scorecard-mgr-card ${isSelected ? "active" : ""}" data-sc-mgr="${escapeHtml(m.manager)}" title="${escapeHtml(m.style_summary || "")}">
           <div class="sc-mgr-top">
             <span class="sc-mgr-name">${medal} ${escapeHtml(m.manager)}</span>
-            <span class="badge badge-blue">${m.tracked_count}종목 추적</span>
+            <div style="display:flex;gap:4px;align-items:center;">
+              ${weightBadge}
+              <span class="badge badge-blue">${m.tracked_count}종목</span>
+            </div>
           </div>
-          <div class="sc-kpi-row">
+          ${styleLine}
+          <div class="sc-kpi-row sc-kpi-row-3">
+            <div class="sc-kpi">
+              <small>종합점수</small>
+              <strong>${Number(m.composite_score || 0).toFixed(1)}</strong>
+              <em>100점 만점</em>
+            </div>
             <div class="sc-kpi">
               <small>적중률</small>
               <strong>${m.hit_rate.toFixed(1)}%</strong>
-              <em>${m.hit_count}/${m.tracked_count}승</em>
+              <em>보정 ${Number(m.adjusted_hit_rate ?? m.hit_rate).toFixed(1)}%</em>
             </div>
             <div class="sc-kpi">
               <small>평균 수익률</small>
               <strong class="${priceTrendClass(m.avg_return)}">${formatPct(m.avg_return)}</strong>
-              <em>추천일 대비</em>
+              <em>D+5 ${d5Text}</em>
             </div>
           </div>
-          <div class="sc-pick-line"><span>최고</span><span>${best}</span></div>
+          <div class="sc-pick-line"><span>최고 / 최대낙폭</span><span>${best} · <span class="price-down">${formatPct(m.avg_mae || 0)}</span></span></div>
           <div class="sc-pick-line"><span>최저</span><span>${worst}</span></div>
         </div>
       `;
@@ -2045,6 +2205,128 @@ function renderScorecard() {
     });
   });
 
+  // 3) 전체 매니저 리그 순위표 (1군 · 2군)
+  const tierFilterWrap = document.getElementById("leagueTierFilter");
+  if (tierFilterWrap) {
+    tierFilterWrap.querySelectorAll("[data-league-tier]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.leagueTier === state.leagueTierFilter);
+      btn.onclick = () => {
+        state.leagueTierFilter = btn.dataset.leagueTier;
+        renderScorecard();
+      };
+    });
+  }
+
+  const leagueBody = document.getElementById("leagueAllBody");
+  if (leagueBody) {
+    const filteredLeague = allManagers.filter((m) => {
+      if (state.leagueTierFilter === "tier1") return m.tier === "tier1";
+      if (state.leagueTierFilter === "tier2") return m.tier === "tier2";
+      return true;
+    });
+    leagueBody.innerHTML = filteredLeague
+      .map((m) => {
+        const isTier1 = m.tier === "tier1";
+        const isRisk = m.slot_type === "risk_brake";
+        const rankLabel = m.rank ? (m.rank === 1 ? "🥇 1" : m.rank === 2 ? "🥈 2" : m.rank === 3 ? "🥉 3" : `${m.rank}`) : "—";
+        const deltaHtml =
+          m.rank_delta === "OPEN"
+            ? `<div class="rank-delta rank-open">개막</div>`
+            : m.rank_delta === "NEW"
+            ? `<div class="rank-delta rank-up">NEW</div>`
+            : typeof m.rank_delta === "number" && m.rank_delta > 0
+            ? `<div class="rank-delta rank-up">▲${m.rank_delta}</div>`
+            : typeof m.rank_delta === "number" && m.rank_delta < 0
+            ? `<div class="rank-delta rank-down">▼${Math.abs(m.rank_delta)}</div>`
+            : "";
+        const styleCell = `
+          <div class="league-style-cell" title="${escapeHtml(m.style_summary || "")}">
+            <div class="league-style-top">
+              ${m.style_tag ? `<span class="style-pill">${escapeHtml(m.style_tag)}</span>` : ""}
+              ${m.style_trait ? `<span class="trait-pill">${escapeHtml(m.style_trait)}</span>` : ""}
+            </div>
+            ${
+              (m.top_sectors || []).length
+                ? `<div class="league-style-secs">${m.top_sectors
+                    .slice(0, 2)
+                    .map((sec) => `<span class="sector-mini">${escapeHtml(sec)}</span>`)
+                    .join("")}</div>`
+                : ""
+            }
+          </div>
+        `;
+        const tierBadge = isTier1
+          ? `<span class="badge badge-green">1군${m.tier1_rank ? ` #${m.tier1_rank}` : ""}</span>`
+          : `<span class="badge badge-muted">2군</span>`;
+        const slotBadge = isRisk
+          ? `<span class="badge badge-yellow">🛡️ 리스크</span>`
+          : `<span class="badge badge-blue">알파</span>`;
+        const srcHint = m.source_type === "full" ? "심층" : m.source_type === "screening" ? "RSS" : "대기";
+        const d5Cell =
+          m.avg_d5_return !== null && m.avg_d5_return !== undefined
+            ? `<span class="${priceTrendClass(m.avg_d5_return)}">${formatPct(m.avg_d5_return)}</span>`
+            : `<span class="muted">—</span>`;
+        const weightCell = isTier1
+          ? `<span class="weight-pill ${m.tier1_rank === 1 ? "weight-gold" : ""}">${Number(m.weight || 1).toFixed(2)}x</span>`
+          : `<span class="muted">—</span>`;
+        const actionBtn = state.staticMode
+          ? `<span class="muted" style="font-size:11px;">PC에서 관리</span>`
+          : isTier1
+          ? `<button type="button" class="btn btn-secondary btn-xs" data-toggle-tier="tier2" data-mgr="${escapeHtml(
+              m.manager
+            )}">⬇️ 2군</button>`
+          : `<button type="button" class="btn btn-accent btn-xs" data-toggle-tier="tier1" data-mgr="${escapeHtml(
+              m.manager
+            )}">⬆️ 1군 승격</button>`;
+
+        return `
+          <tr class="${state.scorecardMgr === m.manager ? "selected" : ""}" data-league-row="${escapeHtml(m.manager)}">
+            <td class="num" style="font-weight:800;">${rankLabel}${deltaHtml}</td>
+            <td>
+              <strong>${escapeHtml(m.manager)}</strong>
+              <span class="muted" style="font-size:11px;margin-left:4px;">(${srcHint})</span>
+            </td>
+            <td>${styleCell}</td>
+            <td>${tierBadge} ${slotBadge}</td>
+            <td class="num" style="font-weight:800;">${m.tracked_count ? Number(m.composite_score || 0).toFixed(1) : "—"}</td>
+            <td class="num">${
+              m.tracked_count
+                ? `${m.hit_rate.toFixed(1)}% <span class="muted" style="font-size:11px;">(${Number(
+                    m.adjusted_hit_rate || 0
+                  ).toFixed(1)}%)</span>`
+                : "—"
+            }</td>
+            <td class="num ${priceTrendClass(m.avg_return)}" style="font-weight:700;">${
+              m.tracked_count ? formatPct(m.avg_return) : "—"
+            }</td>
+            <td class="num">${d5Cell}</td>
+            <td class="num price-down">${m.tracked_count ? formatPct(m.avg_mae || 0) : "—"}</td>
+            <td class="num">${m.tracked_count}건</td>
+            <td class="num">${weightCell}</td>
+            <td>${actionBtn}</td>
+          </tr>
+        `;
+      })
+      .join("");
+
+    leagueBody.querySelectorAll("tr[data-league-row]").forEach((tr) => {
+      tr.addEventListener("click", (e) => {
+        if (e.target.closest("button")) return;
+        const clicked = tr.dataset.leagueRow;
+        state.scorecardMgr = state.scorecardMgr === clicked ? "all" : clicked;
+        renderScorecard();
+      });
+    });
+
+    leagueBody.querySelectorAll("button[data-toggle-tier]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        toggleManagerTier(btn.dataset.mgr, btn.dataset.toggleTier);
+      });
+    });
+  }
+
+  // 4) 섹터별 성적
   const secGrid = document.getElementById("scorecardSectorGrid");
   secGrid.innerHTML = (sc.by_sector || [])
     .slice(0, 12)
@@ -2063,8 +2345,9 @@ function renderScorecard() {
     )
     .join("");
 
+  // 5) 매니저 필터 칩 (추적 종목이 있는 1군+2군 전체 매니저)
   const filterWrap = document.getElementById("scorecardMgrFilter");
-  const mgrNames = ["all", ...sc.by_manager.map((m) => m.manager)];
+  const mgrNames = ["all", ...allManagers.filter((m) => m.tracked_count > 0).map((m) => m.manager)];
   filterWrap.innerHTML = mgrNames
     .map(
       (n) => `
@@ -2082,7 +2365,8 @@ function renderScorecard() {
     });
   });
 
-  const allPicks = sc.by_manager
+  // 6) 추천 종목 상세 성적 (1군+2군 통합)
+  const allPicks = allManagers
     .filter((m) => state.scorecardMgr === "all" || m.manager === state.scorecardMgr)
     .flatMap((m) => m.picks || [])
     .sort((a, b) => b.return_pct - a.return_pct);
@@ -2091,15 +2375,25 @@ function renderScorecard() {
   tbody.innerHTML = allPicks
     .map((p) => {
       const ab = ACTION_BADGE[p.action] || ACTION_BADGE.buy;
+      const d5Html =
+        p.d5_return !== null && p.d5_return !== undefined
+          ? `<span class="${priceTrendClass(p.d5_return)}">${formatPct(p.d5_return)}</span>`
+          : `<span class="muted">—</span>`;
+      const mfeMaeHtml = `<span class="price-up">${formatPct(p.mfe_pct || 0)}</span> / <span class="price-down">${formatPct(
+        p.mae_pct || 0
+      )}</span>`;
+      const srcTag = p.source === "screening" ? `<span class="muted" style="font-size:10.5px;"> RSS</span>` : "";
       return `
         <tr data-sc-stock="${escapeHtml(p.name)}" style="cursor:pointer;">
-          <td><strong>${escapeHtml(p.manager)}</strong></td>
+          <td><strong>${escapeHtml(p.manager)}</strong>${srcTag}</td>
           <td><span class="stock-title">${escapeHtml(p.name)}</span> <span class="stock-ticker">${escapeHtml(p.ticker)}</span></td>
-          <td style="color:var(--muted);font-size:12px;">${escapeHtml(p.sector)}</td>
+          <td style="color:var(--muted);font-size:12px;">${escapeHtml(p.sector || "-")}</td>
           <td style="font-size:12px;">${escapeHtml(p.rec_date)} <span class="muted">(${escapeHtml(p.ref_date.slice(5))})</span></td>
           <td><span class="badge ${ab.cls}">${ab.label}</span></td>
           <td class="num">${formatWon(p.ref_price)}</td>
           <td class="num">${formatWon(p.current_price)}</td>
+          <td class="num">${d5Html}</td>
+          <td class="num" style="font-size:11.5px;">${mfeMaeHtml}</td>
           <td class="num ${priceTrendClass(p.return_pct)}" style="font-weight:800;">${formatPct(p.return_pct)}</td>
         </tr>
       `;
@@ -2113,6 +2407,171 @@ function renderScorecard() {
       openStockAnalysisModal(name, sObj?.ticker || "", sObj?.sector || "");
     });
   });
+}
+
+function renderRecommendedVideos() {
+  const rv = state.payload?.recommended_videos || { items: [], total_pool: 0, updated_at: "" };
+  const metaEl = document.getElementById("recVidMeta");
+  const grid = document.getElementById("recVidGrid");
+  if (!grid) return;
+
+  const filterWrap = document.getElementById("recVidFilter");
+  if (filterWrap) {
+    filterWrap.querySelectorAll("[data-rec-filter]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.recFilter === state.recVidFilter);
+      btn.onclick = () => {
+        state.recVidFilter = btn.dataset.recFilter;
+        renderRecommendedVideos();
+      };
+    });
+  }
+
+  let items = rv.items || [];
+  if (state.recVidFilter === "top10") {
+    items = items.filter((v) => v.rank && v.rank <= 10);
+  } else if (state.recVidFilter === "multi_stocks") {
+    items = items.filter((v) => (v.stock_count || 0) >= 2);
+  }
+
+  if (metaEl) {
+    metaEl.textContent = `최근 ${rv.recent_days || 10}일 전체 ${rv.total_pool || 0}편 중 ${items.length}편 엄선 · 갱신 ${rv.updated_at || "-"}`;
+  }
+
+  if (!items.length) {
+    grid.innerHTML = `<div class="empty-box">조건에 맞는 추천 동영상이 없습니다. <strong>🏆 적중률 성적표</strong> 탭에서 <strong>📡 전체 25명 스크리닝</strong>을 실행해 주세요.</div>`;
+    return;
+  }
+
+  grid.innerHTML = items
+    .map((v) => {
+      const rankBadge = v.rank
+        ? `<span class="badge ${v.rank <= 5 ? "badge-yellow" : "badge-blue"}">${
+            v.rank === 1 ? "🥇" : v.rank === 2 ? "🥈" : v.rank === 3 ? "🥉" : ""
+          }#${v.rank}</span>`
+        : "";
+      const tierBadge =
+        v.tier === "tier1"
+          ? `<span class="badge badge-green">1군</span>`
+          : `<span class="badge badge-muted">2군</span>`;
+      const reasonsHtml = (v.reasons || [])
+        .map((r) => `<span class="rec-reason-pill">${escapeHtml(r)}</span>`)
+        .join("");
+      const breakdownTxt = (v.score_breakdown || [])
+        .map((b) => `${b.label} ${b.points > 0 ? "+" : ""}${b.points}`)
+        .join(" · ");
+      const reasonDescHtml = v.recommend_reason_text
+        ? `<div class="rec-reason-desc">💡 ${escapeHtml(v.recommend_reason_text)}</div>`
+        : "";
+      const breakdownHtml = breakdownTxt
+        ? `<div class="rec-breakdown" title="추천 점수 산출 내역">${escapeHtml(breakdownTxt)}</div>`
+        : "";
+      const stocksHtml = (v.stocks || [])
+        .map(
+          (s) =>
+            `<button type="button" class="rec-stock-btn" data-rec-stock="${escapeHtml(s.name)}" data-rec-ticker="${escapeHtml(
+              s.ticker || ""
+            )}">${escapeHtml(s.name)}</button>`
+        )
+        .join("");
+      return `
+        <article class="rec-vid-card">
+          <a class="rec-thumb-wrap" href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(breakdownTxt)}">
+            <img src="${escapeHtml(v.thumbnail)}" alt="${escapeHtml(v.title)}" loading="lazy" />
+            <span class="rec-score-badge">추천 ${Number(v.recommend_score || 0).toFixed(0)}점</span>
+            <span class="rec-date-badge">${escapeHtml(v.date)}</span>
+          </a>
+          <div class="rec-vid-body">
+            <div class="rec-vid-mgr">
+              ${rankBadge} ${tierBadge}
+              <strong>${escapeHtml(v.manager)}</strong>
+              ${v.style_tag ? `<span class="style-pill">${escapeHtml(v.style_tag)}</span>` : ""}
+              ${
+                v.avg_return
+                  ? `<span class="${priceTrendClass(v.avg_return)}" style="font-size:11px;font-weight:700;margin-left:auto;">평균 ${formatPct(
+                      v.avg_return
+                    )}</span>`
+                  : ""
+              }
+            </div>
+            <a class="rec-vid-title" href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(
+        v.title
+      )}</a>
+            ${reasonDescHtml}
+            ${breakdownHtml}
+            <div class="rec-reasons">${reasonsHtml}</div>
+            ${stocksHtml ? `<div class="rec-stocks">${stocksHtml}</div>` : ""}
+          </div>
+        </article>
+      `;
+    })
+    .join("");
+
+  grid.querySelectorAll("button[data-rec-stock]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const name = btn.dataset.recStock;
+      const ticker = btn.dataset.recTicker || "";
+      const sObj = (state.payload?.aggregated?.stocks || []).find((s) => s.name === name);
+      openStockAnalysisModal(name, ticker || sObj?.ticker || "", sObj?.sector || "");
+    });
+  });
+}
+
+async function runLeagueScreening() {
+  const btn = document.getElementById("btnRunLeagueScreen");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "⏳ 전체 24명 스크리닝 중...";
+  }
+  try {
+    const res = await fetch("/api/league/screen", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ days: 28 }),
+    });
+    const data = await res.json();
+    if (data.ok && data.payload) {
+      state.payload = data.payload;
+      renderAll();
+      alert(
+        `전체 ${data.screening?.managers_scanned || 24}명 스크리닝 완료!\n추출 종목: ${
+          data.screening?.total_picks_extracted || 0
+        }건\n시세 갱신 및 1군 가중치가 자동 반영되었습니다.`
+      );
+    } else {
+      alert("스크리닝 실패: " + (data.error || "알 수 없는 오류"));
+    }
+  } catch (err) {
+    alert("스크리닝 중 오류: " + err.message);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "📡 전체 24명 스크리닝";
+    }
+  }
+}
+
+async function toggleManagerTier(managerName, targetTier) {
+  const label = targetTier === "tier1" ? "1군 정예로 승격" : "2군 예선으로 강등";
+  if (!confirm(`${managerName} 매니저를 ${label}하시겠습니까?\n(config/manager_pool.json 및 managers.json이 즉시 갱신됩니다.)`)) {
+    return;
+  }
+  try {
+    const res = await fetch("/api/league/toggle-tier", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ manager: managerName, tier: targetTier }),
+    });
+    const data = await res.json();
+    if (data.ok && data.payload) {
+      state.payload = data.payload;
+      renderAll();
+    } else {
+      alert("변경 실패: " + (data.error || "알 수 없는 오류"));
+    }
+  } catch (err) {
+    alert("요청 오류: " + err.message);
+  }
 }
 
 function renderEvents(events) {
@@ -2136,7 +2595,7 @@ function renderEvents(events) {
 }
 
 function renderRules(rulesByMgr) {
-  document.getElementById("rulesGrid").innerHTML = MANAGERS_ORDER.map((mgr) => {
+  document.getElementById("rulesGrid").innerHTML = getActiveManagers().map((mgr) => {
     const item = rulesByMgr[mgr];
     if (!item) return "";
     return `
@@ -2442,6 +2901,10 @@ async function runRefreshPrices() {
 
 document.getElementById("btnRefreshPrices")?.addEventListener("click", runRefreshPrices);
 document.getElementById("btnRefreshPricesInTab")?.addEventListener("click", runRefreshPrices);
+document.getElementById("btnRunLeagueScreen")?.addEventListener("click", runLeagueScreening);
+document.getElementById("btnGoRecVideos")?.addEventListener("click", () => {
+  switchTab("youtube");
+});
 
 document.getElementById("btnSyncNew").addEventListener("click", runSyncNewBroadcasts);
 document.getElementById("btnSyncNewInTab").addEventListener("click", runSyncNewBroadcasts);
