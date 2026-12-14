@@ -194,8 +194,23 @@
         </div>
       </section>
 
-      <!-- Tab: Value Chain Map -->
+      <!-- Tab: Value Chain & Sector Map -->
       <section class="tab-panel" id="panel-valuechain">
+        <div class="vc-toolbar">
+          <div class="vc-view-switch" id="vcViewSwitch" role="tablist">
+            <button type="button" class="vc-view-btn active" data-vc-view="map">🗺️ 섹터 지도 (세부·대장주)</button>
+            <button type="button" class="vc-view-btn" data-vc-view="tree">🔗 밸류체인 트리</button>
+          </div>
+          <div class="vc-toolbar-right">
+            <input type="search" id="vcSearchInput" class="search-input vc-search-input" placeholder="섹터, 기판, 대장주, 이슈 검색..." />
+            <button type="button" class="btn btn-secondary btn-sm" id="btnVcLeaderScan" title="실시간 등락률·거래대금으로 당일 대장주 판독">👑 당일 대장판독</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btnGoingTelegram" title="요약하는 고잉(@one_going) 최신 섹터/그림표 확인">📡 고잉 최신</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btnVcAddSector">＋ 새 섹터 추가</button>
+          </div>
+        </div>
+
+        <div class="vc-diff-banner" id="vcDiffBanner" style="display:none;"></div>
+
         <div class="vc-topbar">
           <div class="vc-sector-pills" id="vcSectorPills"></div>
           <div class="vc-legend" id="vcLegend"></div>
@@ -516,6 +531,111 @@
             </div>
           </section>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sector Map Editor Modal -->
+  <div class="modal-backdrop" id="vcEditorModal" style="display:none;">
+    <div class="modal-card vc-editor-modal">
+      <div class="modal-head">
+        <strong id="vcEditorTitle">✏️ 섹터 추가 / 편집</strong>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnCloseVcEditor">닫기 ✕</button>
+      </div>
+      <div class="modal-body vc-editor-body">
+        <input type="hidden" id="vcEdId" />
+        <div class="vc-ed-grid-2">
+          <label class="vc-ed-field">
+            <span>섹터명 (예: 💾 반도체)</span>
+            <input type="text" id="vcEdName" placeholder="예: 💾 반도체" />
+          </label>
+          <label class="vc-ed-field">
+            <span>강세 배지</span>
+            <input type="text" id="vcEdBadge" placeholder="예: 5인 최핵심 강세" />
+          </label>
+        </div>
+        <label class="vc-ed-field">
+          <span>섹터 한줄 요약</span>
+          <input type="text" id="vcEdSummary" placeholder="이 섹터의 핵심 서사와 모멘텀 요약" />
+        </label>
+        <label class="vc-ed-field">
+          <span>자동 감지 키워드 (쉼표 구분 — 5인 방송 캐시 매칭용)</span>
+          <input type="text" id="vcEdKeywords" placeholder="예: 반도체, HBM, 기판, ASIC, 소부장" />
+        </label>
+
+        <div class="vc-ed-sub-head">
+          <strong>세부 종류 · 이슈 · 대장/부대장 구성</strong>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnVcAddSubRow">＋ 세부종류 추가</button>
+        </div>
+        <div id="vcEdSubList" class="vc-ed-sub-list"></div>
+
+        <div class="vc-ed-footer">
+          <button type="button" class="btn btn-danger btn-sm" id="btnVcDeleteSector" style="display:none;">🗑️ 섹터 삭제</button>
+          <div style="display:flex;gap:8px;margin-left:auto;">
+            <button type="button" class="btn btn-secondary" id="btnCancelVcEditor">취소</button>
+            <button type="button" class="btn btn-primary" id="btnSaveVcEditor">💾 저장</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quick Add Unregistered Stock Modal -->
+  <div class="modal-backdrop" id="vcQuickAddModal" style="display:none;">
+    <div class="modal-card" style="max-width:460px;">
+      <div class="modal-head">
+        <strong>＋ 섹터 지도에 종목 편입</strong>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnCloseVcQuickAdd">닫기 ✕</button>
+      </div>
+      <div class="modal-body vc-editor-body">
+        <label class="vc-ed-field">
+          <span>종목명</span>
+          <input type="text" id="vcQaStockName" readonly />
+        </label>
+        <div class="vc-ed-grid-2">
+          <label class="vc-ed-field">
+            <span>대상 섹터</span>
+            <select id="vcQaSectorSelect"></select>
+          </label>
+          <label class="vc-ed-field">
+            <span>세부 종류</span>
+            <select id="vcQaSubSelect"></select>
+          </label>
+        </div>
+        <label class="vc-ed-field">
+          <span>역할 (대장 / 부대장 / 관련주)</span>
+          <select id="vcQaRoleSelect">
+            <option value="leader">👑 대장주</option>
+            <option value="sub_leader">🥈 부대장</option>
+            <option value="related" selected>📌 관련주</option>
+          </select>
+        </label>
+        <label class="vc-ed-field">
+          <span>한줄 메모 / 이슈</span>
+          <input type="text" id="vcQaDesc" placeholder="종목 핵심 포인트" />
+        </label>
+        <div class="vc-ed-footer">
+          <div style="display:flex;gap:8px;margin-left:auto;">
+            <button type="button" class="btn btn-secondary" id="btnCancelVcQuickAdd">취소</button>
+            <button type="button" class="btn btn-primary" id="btnConfirmVcQuickAdd">＋ 지도에 편입</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Going Telegram Latest Modal -->
+  <div class="modal-backdrop" id="goingTgModal" style="display:none;">
+    <div class="modal-card" style="max-width:760px;">
+      <div class="modal-head">
+        <strong>📡 요약하는 고잉 (@one_going) 최신 섹터 · 그림표</strong>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <a href="https://t.me/one_going" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">텔레그램 열기 ↗</a>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnCloseGoingTg">닫기 ✕</button>
+        </div>
+      </div>
+      <div class="modal-body" id="goingTgBody" style="max-height:70vh;overflow:auto;">
+        <div class="muted">고잉 채널 최신 포스트를 불러오는 중...</div>
       </div>
     </div>
   </div>
