@@ -33,6 +33,11 @@
         <button class="mobile-close-btn" id="btnCloseMobileCal" aria-label="캘린더 닫기">✕</button>
       </div>
 
+      <button type="button" class="sidebar-ask-btn" id="btnSidebarAsk">
+        <span>💬 AI 질문하기</span>
+        <span class="sidebar-ask-sub">매니저 · 섹터 · 종목 Q&amp;A</span>
+      </button>
+
       <div class="calendar-card">
         <div class="cal-header">
           <button class="cal-nav-btn" id="calPrev" title="이전 달">◀</button>
@@ -132,6 +137,7 @@
         <button class="tab" data-tab="events">차주 핵심 일정</button>
         <button class="tab" data-tab="rules">매니저별 규칙·경고</button>
         <button class="tab" data-tab="youtube">🔥 추천 영상 · 유튜브</button>
+        <button class="tab tab-ask" data-tab="ask">💬 질문하기</button>
       </nav>
 
       <!-- Tab 1: Daily / Weekly Briefing (Rich Markdown) -->
@@ -336,6 +342,44 @@
           <div class="empty-box">상단의 <strong>유튜브 최신영상</strong> 또는 <strong>지금 새로고침</strong> 버튼을 눌러 5인 최신 방송 목록을 불러오세요.</div>
         </div>
       </section>
+
+      <!-- Tab 8: AI Q&A Assistant -->
+      <section class="tab-panel" id="panel-ask">
+        <div class="ask-shell">
+          <div class="ask-header">
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <h2 style="margin:0;font-size:17px;">💬 AI 종목·매니저 질문하기</h2>
+                <span class="badge badge-blue" id="askEngineBadge">데이터 분석 + AI</span>
+              </div>
+              <p class="muted" style="font-size:12.5px;margin:4px 0 0;">
+                1군·2군 매니저 방송 근거, 리그 랭킹, 섹터 컨센서스, 밸류체인, 시세를 바탕으로 답변합니다. 답변 속 종목 버튼을 누르면 심층분석이 바로 열립니다.
+              </p>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="btnAskClear">↺ 대화 초기화</button>
+          </div>
+
+          <div class="ask-suggestions" id="askSuggestions">
+            <button type="button" class="ask-chip" data-q="랭킹1위 김동호 매니저가 제일 선호하는 종목과 이유 알려줘">🏆 랭킹 1위 김동호 매니저 선호 종목과 이유</button>
+            <button type="button" class="ask-chip" data-q="지금 로봇주를 산다면 무슨 종목을 사는게 제일 좋을까?">🤖 지금 로봇주 산다면 무슨 종목이 좋을까?</button>
+            <button type="button" class="ask-chip" data-q="오늘 바이오주가 강세인데 추격매수 한다면 무슨 종목을 사야하나?">🧬 바이오 강세, 추격매수 한다면 어떤 종목?</button>
+            <button type="button" class="ask-chip" data-q="지금 1군 매니저 합의가 가장 강한 종목은?">🟢 1군 합의 가장 강한 종목 TOP 5</button>
+            <button type="button" class="ask-chip" data-q="1군 매니저들이 추격금지·경계하라는 종목은?">🚨 추격금지·경계 종목 정리</button>
+          </div>
+
+          <div class="ask-messages" id="askMessages"></div>
+
+          <form class="ask-composer" id="askForm">
+            <textarea
+              id="askInput"
+              class="ask-input"
+              rows="2"
+              placeholder="궁금한 매니저, 섹터, 종목, 매수 전략을 자유롭게 물어보세요... (Enter 전송 · Shift+Enter 줄바꿈)"
+            ></textarea>
+            <button type="submit" class="btn btn-primary ask-send-btn" id="btnAskSend">질문 보내기 ↵</button>
+          </form>
+        </div>
+      </section>
     </main>
   </div>
 
@@ -347,6 +391,7 @@
     <button class="mb-nav-btn" data-tab="scorecard"><span>🏆</span><em>성적표</em></button>
     <button class="mb-nav-btn" data-tab="events"><span>📅</span><em>일정</em></button>
     <button class="mb-nav-btn" data-tab="youtube"><span>▶️</span><em>유튜브</em></button>
+    <button class="mb-nav-btn" data-tab="ask"><span>💬</span><em>질문</em></button>
   </nav>
 
   <!-- Mobile Access Modal -->
@@ -422,13 +467,14 @@
           </div>
         </section>
 
-        <!-- 2. 5-Manager Consensus Strip -->
+        <!-- 2. Tier-1 Manager Opinions Strip -->
         <section class="sa-card" id="saManagersSection">
           <div class="sa-card-head">
-            <strong>🎙️ 5인 매니저 방송 근거 요약</strong>
+            <strong id="saManagersTitle">🎙️ 1군 매니저 의견 · 방송 근거</strong>
             <span id="saManagersMeta" class="muted" style="font-size:12px;">-</span>
           </div>
           <div id="saManagersStrip" class="sa-managers-grid"></div>
+          <div id="saManagersFooter" class="sa-mgr-unmentioned" style="display:none;"></div>
         </section>
 
         <!-- 3. Interactive Candlestick Chart + MA Defense + Investor Flow -->
@@ -546,6 +592,7 @@
             <strong>🟢 포카라의 주식 및 경제 분석 (네이버 프리미엄 실시간 요약)</strong>
             <div class="sa-head-actions">
               <span id="saPokaraMeta" class="muted" style="font-size:12px;">세션 공유</span>
+              <button type="button" id="btnSaNaverLogin" class="btn btn-secondary btn-sm">📱 네이버 QR 로그인</button>
               <button type="button" id="btnSaPokara" class="btn btn-primary btn-sm">🟢 포카라 분석 불러오기</button>
             </div>
           </div>
@@ -588,6 +635,31 @@
               <div class="muted" style="font-size:12.5px;">동종업종 정보 확인 중...</div>
             </div>
           </section>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Naver QR Login Modal (Pokara full subscriber access) -->
+  <div class="modal-backdrop" id="naverQrModal" style="display:none;z-index:1400;">
+    <div class="modal-card" style="width:min(460px, 94vw);">
+      <div class="modal-head">
+        <strong>📱 네이버 QR 로그인 (포카라 전체 본문)</strong>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnCloseNaverQr">닫기 ✕</button>
+      </div>
+      <div class="modal-body" style="text-align:center;padding:18px;">
+        <p id="naverQrMsg" class="muted" style="font-size:13px;margin:0 0 12px;line-height:1.5;">
+          네이버 QR 로그인 코드를 생성하는 중입니다...
+        </p>
+        <div id="naverQrConfirmWrap" style="display:none;margin-bottom:10px;">
+          <span class="badge badge-green" style="font-size:15px;padding:6px 14px;">확인 숫자: <strong id="naverQrConfirmNum">-</strong></span>
+        </div>
+        <div id="naverQrImgBox" class="naver-qr-img-box">
+          <div class="sa-loading-inline">⏳ QR 코드 불러오는 중... (3~5초)</div>
+        </div>
+        <div style="display:flex;justify-content:center;gap:8px;margin-top:14px;">
+          <button type="button" class="btn btn-primary btn-sm" id="btnRetryNaverQr">↻ QR 다시 불러오기</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnCancelNaverQr">취소</button>
         </div>
       </div>
     </div>
@@ -679,6 +751,24 @@
           </div>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Manager Playlist & Recent Videos Modal -->
+  <div class="modal-backdrop" id="managerPlaylistModal" style="display:none;">
+    <div class="modal-card" style="max-width:780px;">
+      <div class="modal-head">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <strong id="mplTitle">▶ 매니저 최근 영상</strong>
+          <span class="style-pill" id="mplStyleTag" style="display:none;"></span>
+          <span class="muted" id="mplLiveBadge" style="font-size:11.5px;"></span>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <a href="#" id="mplYoutubeLink" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">▶ 유튜브 재생목록 열기 ↗</a>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnCloseMplModal">닫기 ✕</button>
+        </div>
+      </div>
+      <div class="modal-body" id="mplBody" style="max-height:74vh;overflow:auto;"></div>
     </div>
   </div>
 
