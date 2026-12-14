@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#0b0f17" />
-  <title>5인 매니저 종목선정기</title>
+  <title>1군 6인 매니저 종목선정기</title>
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -25,10 +25,10 @@
     <!-- Left Sidebar: Calendar & Briefing Navigator -->
     <aside class="left-sidebar" id="leftSidebar">
       <div class="sidebar-brand">
-        <div class="brand-badge">5M</div>
+        <div class="brand-badge" id="sidebarBrandBadge">6M</div>
         <div style="flex:1;">
           <div class="sidebar-title">종목선정기</div>
-          <div class="sidebar-sub">5인 매니저 교차검증</div>
+          <div class="sidebar-sub" id="sidebarSubTitle">1군 6인 교차검증 · 25인 리그</div>
         </div>
         <button class="mobile-close-btn" id="btnCloseMobileCal" aria-label="캘린더 닫기">✕</button>
       </div>
@@ -76,8 +76,8 @@
       <!-- Top Bar -->
       <header class="topbar">
         <div class="topbar-left">
-          <h1>5인 매니저 종목선정기</h1>
-          <p class="subtitle">김준호 · 최현덕 · 이창원 · 김태윤 · 신광섭 통합 대시보드</p>
+          <h1 id="appMainTitle">1군 6인 매니저 종목선정기</h1>
+          <p class="subtitle" id="appMainSubtitle">김동호 · 이효근 · 이창원 · 이형빈 · 조기준 · 신광섭(리스크) 통합 대시보드</p>
         </div>
         <div class="topbar-actions">
           <div class="global-search-wrap" id="globalSearchWrap">
@@ -131,7 +131,7 @@
         <button class="tab" data-tab="scorecard">🏆 적중률 성적표</button>
         <button class="tab" data-tab="events">차주 핵심 일정</button>
         <button class="tab" data-tab="rules">매니저별 규칙·경고</button>
-        <button class="tab" data-tab="youtube">유튜브 5인 재생목록</button>
+        <button class="tab" data-tab="youtube">🔥 추천 영상 · 유튜브</button>
       </nav>
 
       <!-- Tab 1: Daily / Weekly Briefing (Rich Markdown) -->
@@ -169,16 +169,17 @@
           <div class="table-card">
             <table class="matrix-table">
               <thead>
-                <tr>
+                <tr id="stockTableHeadRow">
                   <th>종목</th>
                   <th>섹터</th>
                   <th class="num">현재가 / 5일</th>
-                  <th class="num">점수</th>
+                  <th class="num" title="1군 성적 가중치가 반영된 컨센서스 점수">가중 점수</th>
                   <th>시그널</th>
-                  <th>김준호</th>
-                  <th>최현덕</th>
+                  <th>김동호</th>
+                  <th>이효근</th>
                   <th>이창원</th>
-                  <th>김태윤</th>
+                  <th>이형빈</th>
+                  <th>조기준</th>
                   <th>신광섭</th>
                 </tr>
               </thead>
@@ -219,16 +220,55 @@
         <div class="vc-canvas" id="vcCanvas"></div>
       </section>
 
-      <!-- Tab: Manager & Sector Scorecard -->
+      <!-- Tab: Manager & Sector Scorecard + Full League -->
       <section class="tab-panel" id="panel-scorecard">
         <div class="scorecard-header-bar">
           <div>
-            <h2>🏆 매니저별 · 섹터별 추천 적중률 성적표</h2>
-            <p class="muted">최초 긍정 추천(매수·분할매수) 기준가 대비 현재가 수익률 추적 · 시세 기준: <strong id="scorecardPriceTime">-</strong></p>
+            <h2>🏆 매니저 성적표 &amp; MBN골드 전체 리그 (승강제 · 가중치)</h2>
+            <p class="muted">1군 성적 순위에 따라 종목선정기 가중치 자동 반영 · 2군 전체 RSS 스크리닝 비교 · 시세 기준: <strong id="scorecardPriceTime">-</strong></p>
           </div>
-          <button class="btn btn-secondary btn-sm" id="btnRefreshPricesInTab">💹 시세 갱신</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-primary btn-sm" id="btnGoRecVideos">🔥 25인 추천 영상</button>
+            <button class="btn btn-accent btn-sm" id="btnRunLeagueScreen">📡 전체 25명 스크리닝</button>
+            <button class="btn btn-secondary btn-sm" id="btnRefreshPricesInTab">💹 시세 갱신</button>
+          </div>
         </div>
+
+        <div class="league-summary-banner" id="leagueSummaryBanner"></div>
+
+        <h3 class="scorecard-section-title">1군 정예 성적표 · 종목선정 가중치 반영 중</h3>
         <div class="scorecard-mgr-grid" id="scorecardMgrGrid"></div>
+
+        <div class="scorecard-detail-head" style="margin-top:22px;">
+          <h3 class="scorecard-section-title" style="margin:0;">🏟️ MBN골드 전체 매니저 리그 순위표 (1군 · 2군)</h3>
+          <div class="chip-group" id="leagueTierFilter">
+            <button class="chip active" data-league-tier="all">전체 풀</button>
+            <button class="chip" data-league-tier="tier1">1군 정예</button>
+            <button class="chip" data-league-tier="tier2">2군 예선</button>
+          </div>
+        </div>
+        <div class="table-card" style="margin-top:8px;">
+          <table class="matrix-table">
+            <thead>
+              <tr>
+                <th class="num">순위</th>
+                <th>매니저</th>
+                <th>투자 성향 / 주력 섹터</th>
+                <th>리그 / 슬롯</th>
+                <th class="num">종합점수</th>
+                <th class="num">적중률 (보정)</th>
+                <th class="num">평균 수익률</th>
+                <th class="num">D+5</th>
+                <th class="num">최대낙폭</th>
+                <th class="num">추적</th>
+                <th class="num">가중치</th>
+                <th>승강 관리</th>
+              </tr>
+            </thead>
+            <tbody id="leagueAllBody"></tbody>
+          </table>
+        </div>
+
         <h3 class="scorecard-section-title">섹터별 평균 수익률 · 적중률</h3>
         <div class="scorecard-sector-grid" id="scorecardSectorGrid"></div>
         <div class="scorecard-detail-head">
@@ -246,6 +286,8 @@
                 <th>액션</th>
                 <th class="num">추천 기준가</th>
                 <th class="num">현재가</th>
+                <th class="num">D+5</th>
+                <th class="num">최고/최저</th>
                 <th class="num">수익률</th>
               </tr>
             </thead>
@@ -264,10 +306,26 @@
         <div class="rules-grid" id="rulesGrid"></div>
       </section>
 
-      <!-- Tab 5: YouTube Live RSS -->
+      <!-- Tab 5: Recommended Videos & YouTube Live RSS -->
       <section class="tab-panel" id="panel-youtube">
+        <div class="rec-vid-section">
+          <div class="scorecard-detail-head" style="margin-bottom:10px;">
+            <div>
+              <h2 style="margin:0;font-size:17px;">🔥 25인 종목발굴 일꾼이 골라온 최신 추천 동영상</h2>
+              <p class="muted" style="font-size:12px;margin-top:2px;">100점 만점 추천 기준 = 선수 성적(40) + 종목 명시(25) + 최신성(15) + 핵심주 공략(12) + 교차 주목(8) · (<span id="recVidMeta">-</span>)</p>
+            </div>
+            <div class="chip-group" id="recVidFilter">
+              <button class="chip active" data-rec-filter="all">전체 추천</button>
+              <button class="chip" data-rec-filter="top10">🏆 Top 10 에이스</button>
+              <button class="chip" data-rec-filter="multi_stocks">🎯 종목 2개+ 명시</button>
+            </div>
+          </div>
+          <div class="rec-vid-grid" id="recVidGrid"></div>
+        </div>
+
+        <h3 class="scorecard-section-title" style="margin-top:24px;">📺 1군 재생목록 실시간 RSS 조회</h3>
         <div class="yt-toolbar">
-          <p class="muted">5인 재생목록의 YouTube RSS를 실시간 조회하고, 미수집 방송의 한국어 자막을 자동 수집합니다.</p>
+          <p class="muted">1군 재생목록의 YouTube RSS를 실시간 조회하고, 미수집 방송의 한국어 자막을 자동 수집합니다.</p>
           <div style="display:flex;gap:8px;">
             <button class="btn btn-accent" id="btnSyncNewInTab">신규 방송 자동 수집 (최근 7일)</button>
             <button class="btn btn-primary" id="btnFetchYoutubeNow">재생목록 새로고침</button>
