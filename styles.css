@@ -2718,3 +2718,544 @@ html[data-theme="light"] .vc-node.reported {
   color: var(--muted);
   text-align: center;
 }
+
+/* =====================================================================
+   Sector Map (009 고잉 스타일 통합 + 대장/부대장 + 이슈뉴스 + 편집/감지)
+   ===================================================================== */
+.vc-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.vc-view-switch {
+  display: inline-flex;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 3px;
+  gap: 4px;
+}
+
+.vc-view-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 6px 12px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.vc-view-btn.active {
+  background: var(--primary);
+  color: #fff;
+}
+
+.vc-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vc-search-input {
+  width: 220px;
+  padding: 6px 10px !important;
+  font-size: 12.5px !important;
+}
+
+/* Diff Notification Banner (신규 섹터 / 미등록 종목) */
+.vc-diff-banner {
+  background: var(--surface-2);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  border-left: 4px solid #f59e0b;
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vc-diff-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vc-diff-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.vc-diff-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vc-diff-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--yellow-text);
+  background: var(--yellow-bg);
+  padding: 3px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.vc-diff-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1;
+}
+
+.vc-diff-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--card, var(--surface-2));
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 0.15s, transform 0.12s;
+}
+
+.vc-diff-chip:hover {
+  border-color: var(--primary);
+  transform: translateY(-1px);
+}
+
+.vc-diff-chip .diff-add-tag {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+/* Sector Map Grid */
+.vc-map-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(520px, 1fr));
+  gap: 16px;
+}
+
+.vc-map-grid.single-col {
+  grid-template-columns: 1fr;
+}
+
+.vc-sector-card {
+  background: var(--card, var(--surface-2));
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.vc-sector-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 10px;
+}
+
+.vc-sector-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vc-sector-title {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--text);
+  margin: 0;
+}
+
+.vc-sector-summary {
+  font-size: 12.5px;
+  color: var(--text-soft);
+  line-height: 1.5;
+  margin-top: 4px;
+}
+
+.vc-sector-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Live Leader Strip (당일 대장판독 TOP 3) */
+.vc-leader-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 7px 10px;
+}
+
+.vc-leader-strip-label {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--yellow-text);
+}
+
+.vc-leader-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--card, transparent);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 12px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.vc-leader-mini:hover {
+  border-color: var(--primary);
+}
+
+/* Sub-sector Block (예: 기판 - 이슈 뉴스 / 이수페타시스(대장) / 티엘비(부대장)) */
+.vc-subsector-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vc-subsector-block {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 11px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vc-subsector-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vc-subsector-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex: 1;
+}
+
+.vc-subsector-name {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--primary);
+  white-space: nowrap;
+}
+
+.vc-subsector-issue {
+  font-size: 12.3px;
+  color: var(--text-soft);
+  line-height: 1.4;
+}
+
+.vc-news-toggle-btn {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-soft);
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.vc-news-toggle-btn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.vc-subsector-news-box {
+  background: var(--card, rgba(0, 0, 0, 0.12));
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.vc-news-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  text-decoration: none;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.vc-news-item:hover {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+.vc-news-meta {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* Stock Chips with Role Hierarchy (대장 / 부대장 / 관련주) */
+.vc-stock-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: stretch;
+}
+
+.vc-stock-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--card, rgba(255, 255, 255, 0.03));
+  color: var(--text);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: transform 0.12s, border-color 0.15s;
+}
+
+.vc-stock-chip:hover {
+  border-color: var(--primary);
+  transform: translateY(-1px);
+}
+
+.vc-stock-chip.role-leader {
+  border-color: rgba(245, 158, 11, 0.7);
+  background: rgba(245, 158, 11, 0.12);
+  font-weight: 800;
+}
+
+.vc-stock-chip.role-sub_leader {
+  border-color: rgba(79, 140, 255, 0.55);
+  background: rgba(79, 140, 255, 0.1);
+  font-weight: 700;
+}
+
+.vc-role-badge {
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.vc-role-badge.leader {
+  background: #f59e0b;
+  color: #111827;
+}
+
+.vc-role-badge.sub_leader {
+  background: #3b82f6;
+  color: #fff;
+}
+
+.vc-live-rank-badge {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: #ef4444;
+  color: #fff;
+}
+
+.vc-chip-rate {
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.vc-chip-rate.up { color: var(--price-up); }
+.vc-chip-rate.down { color: var(--price-down); }
+
+/* Sector Card Unregistered Suggestion Strip */
+.vc-sector-unreg {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+  font-size: 11.8px;
+  color: var(--muted);
+}
+
+/* Editor & Telegram Modals */
+.vc-editor-modal {
+  max-width: 780px;
+  width: 94vw;
+}
+
+.vc-editor-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 76vh;
+  overflow-y: auto;
+}
+
+.vc-ed-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.vc-ed-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.vc-ed-field input,
+.vc-ed-field select,
+.vc-ed-field textarea {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  color: var(--text);
+  font-size: 13px;
+  font-family: inherit;
+}
+
+.vc-ed-sub-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.vc-ed-sub-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vc-ed-sub-card {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vc-ed-sub-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.vc-ed-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.going-tg-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.going-tg-item {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.going-tg-thumb {
+  width: 96px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.going-tg-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.going-tg-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--text);
+  margin-bottom: 4px;
+}
+
+.going-tg-text {
+  font-size: 12px;
+  color: var(--text-soft);
+  line-height: 1.45;
+  white-space: pre-line;
+}
+
+.going-tg-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 720px) {
+  .vc-map-grid {
+    grid-template-columns: 1fr;
+  }
+  .vc-ed-grid-2 {
+    grid-template-columns: 1fr;
+  }
+  .vc-search-input {
+    width: 100%;
+  }
+}
