@@ -312,6 +312,12 @@ function applyTheme(mode) {
 async function init() {
   const saved = localStorage.getItem('kdh_theme') || 'light';
   applyTheme(saved);
+  if (window.innerWidth <= 768) {
+    const mb = $('macroBody');
+    if (mb) mb.style.display = 'none';
+    const tb = $('btnToggleMacro');
+    if (tb) tb.textContent = '펼치기';
+  }
   if (STATIC_MODE) {
     document.body.classList.add('static-mode');
     await ensureStaticBundle().catch(() => {});
@@ -647,6 +653,65 @@ function renderStocksTable() {
       </tr>
     `;
   }).join('');
+
+  const mWrap = $('stocksMobileList');
+  if (mWrap) {
+    if (!filtered.length) {
+      mWrap.innerHTML = '<div style="text-align:center;color:var(--text-muted);padding:26px 10px;font-size:13px;">조건에 맞는 종목이 없습니다.</div>';
+    } else {
+      mWrap.innerHTML = filtered.map((s) => {
+        const pf = getPfItem(s.name, s.ticker);
+        const starIcon = pf?.status === 'holding' ? '💼' : (pf?.status === 'watch' ? '⭐' : '☆');
+        const fl = s.floor || {};
+        const gr = s.guardrail || {};
+        const sc = s.sector_class || {};
+        const secPill = sc.code === 'spring_greens'
+          ? `<span class="phil-pill phil-ok">${esc(sc.label)}</span>`
+          : (sc.code === 'farmland' ? `<span class="phil-pill phil-danger">${esc(sc.label)}</span>` : '');
+        const flPill = fl.short_label && fl.short_label !== '-'
+          ? `<span class="phil-pill phil-${esc(fl.severity || 'neutral')}">${esc(fl.short_label)}</span>`
+          : '';
+        const grPill = gr.badge
+          ? `<span class="phil-pill phil-${esc(gr.severity || 'neutral')}">${esc(gr.badge)}</span>`
+          : '';
+        const btRetHtml = s.backtest
+          ? `<span class="m-st-ret ${pctClass(s.backtest.close_return_pct)}">추천대비 ${fmtPct(s.backtest.close_return_pct)}</span>`
+          : '';
+        return `
+          <article class="m-stock-card" onclick="openStockDrawer('${esc(s.name)}')">
+            <div class="m-st-row1">
+              <div class="m-st-left">
+                <button class="m-st-star" onclick="event.stopPropagation();cyclePortfolio('${esc(s.name)}','${esc(s.ticker)}')">${starIcon}</button>
+                <div class="m-st-name-wrap">
+                  <div class="m-st-name">
+                    ${s.is_latest_broadcast ? '<span class="badge b-buy" style="font-size:10px;padding:1px 5px;">🔥최신</span>' : ''}
+                    <span>${esc(s.name)}</span>
+                  </div>
+                  <div class="m-st-meta">${esc(s.ticker || '')} · ${esc(s.sector || '기타')} · ${s.mention_count}회 (${esc(s.last_date.slice(5))})</div>
+                </div>
+              </div>
+              <div class="m-st-right">
+                <div class="m-st-price">${s.price ? fmtNum(s.price) + '원' : '-'}</div>
+                <div class="m-st-chg ${pctClass(s.change_pct)}">${fmtPct(s.change_pct)}</div>
+              </div>
+            </div>
+            <div class="m-st-badges">
+              <span class="badge b-${esc(s.latest_action)}">${esc(s.action_label)}</span>
+              ${shiftBadge[s.stance_shift] || ''}
+              ${secPill}${flPill}${grPill}
+              ${btRetHtml}
+            </div>
+            ${(s.entry_zone || s.latest_thesis) ? `
+              <div class="m-st-thesis">
+                ${s.entry_zone ? `<div class="m-st-entry">🎯 ${esc(s.entry_zone)}</div>` : ''}
+                <div>${esc(s.latest_thesis || '').slice(0, 120)}</div>
+              </div>
+            ` : ''}
+          </article>
+        `;
+      }).join('');
+    }
+  }
 }
 
 /* ── 우측 종목 생애주기 드로어 ── */
@@ -1420,14 +1485,28 @@ async function openArchiveModal() {
 
 /* ── 10. 이벤트 바인딩 ── */
 function bindEvents() {
-  // 탭 전환
+  // 탭 전환 (데스크톱 상단 탭 + 모바일 하단 탭 동기화)
+  function switchMainTab(tabName) {
+    if (tabName === 'calendar') {
+      document.body.classList.add('mobile-show-calendar');
+      document.querySelectorAll('.mbn-btn').forEach((b) => b.classList.toggle('active', b.dataset.mtab === 'calendar'));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    document.body.classList.remove('mobile-show-calendar');
+    document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tabName));
+    document.querySelectorAll('.tab-pane').forEach((p) => p.classList.remove('active'));
+    const pane = $('tab-' + tabName);
+    if (pane) pane.classList.add('active');
+    document.querySelectorAll('.mbn-btn').forEach((b) => b.classList.toggle('active', b.dataset.mtab === tabName));
+    if (window.innerWidth <= 768) window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
   document.querySelectorAll('.tab-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
-      document.querySelectorAll('.tab-pane').forEach((p) => p.classList.remove('active'));
-      btn.classList.add('active');
-      $('tab-' + btn.dataset.tab).classList.add('active');
-    });
+    btn.addEventListener('click', () => switchMainTab(btn.dataset.tab));
+  });
+  document.querySelectorAll('.mbn-btn').forEach((btn) => {
+    btn.addEventListener('click', () => switchMainTab(btn.dataset.mtab));
   });
 
   // 상단 공용 네이버 인앱 QR 로그인 버튼
