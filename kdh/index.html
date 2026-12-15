@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-title" content="김동호 추종" />
   <meta name="theme-color" content="#2563eb" />
   <title>김동호(투자의정석) 전용 추종 관제실 — 013</title>
-  <link rel="stylesheet" href="./styles.css?v=20261215e" />
+  <link rel="stylesheet" href="./styles.css?v=20261215f" />
 </head>
 <body class="light">
   <header class="topbar">
@@ -135,7 +135,8 @@
             <span id="stockCountLabel" style="margin-left:auto;font-size:12px;color:var(--text-muted);"></span>
           </div>
           <div id="patternChips" class="chip-group"></div>
-          <div class="table-wrap">
+          <div id="stocksMobileList" class="mobile-stock-list"></div>
+          <div class="table-wrap desktop-table-wrap">
             <table>
               <thead>
                 <tr>
@@ -574,7 +575,16 @@
     </div>
   </div>
 
+  <nav id="mobileBottomNav" class="mobile-bottom-nav" aria-label="모바일 하단 메뉴">
+    <button class="mbn-btn active" data-mtab="stocks"><span>📊</span><small>종목</small></button>
+    <button class="mbn-btn" data-mtab="virtual-pf"><span>🎯</span><small>가상포트</small></button>
+    <button class="mbn-btn" data-mtab="rotation"><span>🔄</span><small>순환매</small></button>
+    <button class="mbn-btn" data-mtab="backtest"><span>🏆</span><small>성과</small></button>
+    <button class="mbn-btn" data-mtab="portfolio"><span>💼</span><small>내포트</small></button>
+    <button class="mbn-btn" data-mtab="calendar"><span>📅</span><small>캘린더</small></button>
+  </nav>
+
   <div id="toast" class="toast"></div>
-  <script src="./app.js?v=20261215e"></script>
+  <script src="./app.js?v=20261215f"></script>
 </body>
 </html>
