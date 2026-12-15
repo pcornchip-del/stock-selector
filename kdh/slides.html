@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>김동호(투자의정석) 주식투자 철학 슬라이드 덱</title>
+  <style>
+    :root {
+      --bg: #f4f7fc;
+      --slide-bg: #ffffff;
+      --ink: #0f172a;
+      --muted: #5b6b82;
+      --border: #e2e8f0;
+      --blue: #2563eb;
+      --blue-soft: #eff6ff;
+      --red: #dc2626;
+      --red-soft: #fef2f2;
+      --green: #059669;
+      --green-soft: #ecfdf5;
+      --amber: #d97706;
+      --amber-soft: #fffbeb;
+      --purple: #7c3aed;
+      --purple-soft: #f5f3ff;
+    }
+    body.dark {
+      --bg: #0b1120;
+      --slide-bg: #111827;
+      --ink: #f1f5f9;
+      --muted: #94a3b8;
+      --border: #25324d;
+      --blue-soft: rgba(37, 99, 235, 0.16);
+      --red-soft: rgba(220, 38, 38, 0.16);
+      --green-soft: rgba(5, 150, 105, 0.16);
+      --amber-soft: rgba(217, 119, 6, 0.16);
+      --purple-soft: rgba(124, 58, 237, 0.18);
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      background: var(--bg); color: var(--ink);
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif;
+    }
+    .deck-shell {
+      display: flex; flex-direction: column; height: 100vh; max-width: 1320px; margin: 0 auto; padding: 14px 18px;
+    }
+    .deck-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      margin-bottom: 12px; flex-wrap: wrap;
+    }
+    .deck-brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 15px; }
+    .pill {
+      padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      background: var(--blue-soft); color: var(--blue);
+    }
+    .bar-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .btn {
+      border: 1px solid var(--border); background: var(--slide-bg); color: var(--ink);
+      padding: 6px 12px; border-radius: 9px; font-size: 12.5px; font-weight: 700;
+      cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .btn:hover { border-color: var(--blue); color: var(--blue); }
+    .btn-primary { background: var(--blue); color: #fff; border-color: var(--blue); }
+    .btn-primary:hover { color: #fff; filter: brightness(1.06); }
+
+    .stage {
+      flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0;
+    }
+    .slide {
+      display: none; width: 100%; height: 100%; max-height: 700px;
+      background: var(--slide-bg); border: 1px solid var(--border); border-radius: 20px;
+      box-shadow: 0 14px 40px rgba(15, 23, 42, 0.08);
+      padding: 36px 44px; overflow-y: auto; flex-direction: column; justify-content: space-between;
+    }
+    .slide.active { display: flex; }
+
+    .s-kicker {
+      font-size: 12.5px; font-weight: 800; letter-spacing: 0.6px; text-transform: uppercase;
+      color: var(--blue); margin-bottom: 6px;
+    }
+    .s-title { font-size: 30px; font-weight: 900; letter-spacing: -0.6px; margin: 0 0 10px; line-height: 1.25; }
+    .s-sub { font-size: 15.5px; color: var(--muted); margin: 0 0 22px; }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+
+    .box {
+      border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px;
+      background: var(--bg);
+    }
+    .box.blue { background: var(--blue-soft); border-color: rgba(37,99,235,0.28); }
+    .box.red { background: var(--red-soft); border-color: rgba(220,38,38,0.28); }
+    .box.green { background: var(--green-soft); border-color: rgba(5,150,105,0.28); }
+    .box.amber { background: var(--amber-soft); border-color: rgba(217,119,6,0.28); }
+    .box.purple { background: var(--purple-soft); border-color: rgba(124,58,237,0.28); }
+    .box h3 { margin: 0 0 8px; font-size: 16px; font-weight: 800; }
+    .box p, .box li { font-size: 13.5px; line-height: 1.55; margin: 0 0 5px; }
+    .box ul { margin: 4px 0 0 18px; padding: 0; }
+
+    .quote {
+      border-left: 4px solid var(--blue); background: var(--blue-soft);
+      padding: 12px 16px; border-radius: 0 12px 12px 0;
+      font-size: 15px; font-weight: 700; margin-top: 14px;
+    }
+
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { background: var(--bg); font-weight: 800; color: var(--muted); }
+
+    .floor-stack { display: flex; flex-direction: column; gap: 8px; }
+    .floor-row {
+      display: grid; grid-template-columns: 110px 145px 1fr; gap: 12px; align-items: center;
+      padding: 11px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg);
+    }
+
+    .deck-footer {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px;
+    }
+    .progress-track { flex: 1; height: 6px; background: var(--border); border-radius: 999px; overflow: hidden; }
+    .progress-fill { height: 100%; background: var(--blue); transition: width 0.2s; }
+    .dots { display: flex; gap: 6px; }
+    .dot {
+      width: 9px; height: 9px; border-radius: 50%; background: var(--border); cursor: pointer; border: none; padding: 0;
+    }
+    .dot.active { background: var(--blue); transform: scale(1.25); }
+
+    .s-foot {
+      display: flex; justify-content: space-between; font-size: 12px; color: var(--muted);
+      border-top: 1px solid var(--border); padding-top: 10px; margin-top: 16px;
+    }
+
+    @media (max-width: 860px) {
+      .grid-2, .grid-3, .grid-5 { grid-template-columns: 1fr; }
+      .slide { padding: 20px; }
+      .s-title { font-size: 22px; }
+    }
+    @media print {
+      .deck-bar, .deck-footer { display: none !important; }
+      .deck-shell { height: auto; padding: 0; }
+      .stage { display: block; }
+      .slide { display: flex !important; page-break-after: always; box-shadow: none; max-height: none; margin-bottom: 18px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="deck-shell">
+    <div class="deck-bar">
+      <div class="deck-brand">
+        <span class="pill">NotebookLM Visual Deck</span>
+        <span>투자의정석 김동호 — 주식투자 철학 & 실전 매매 10강</span>
+      </div>
+      <div class="bar-actions">
+        <a href="https://notebook.google.com/notebook/b5edabba-b5d4-47fb-ac97-63c21f433834" target="_blank" class="btn">📓 김동호 추종 NotebookLM ↗</a>
+        <button class="btn" onclick="window.print()">🖨️ PDF 저장</button>
+        <button class="btn" id="btnTheme" onclick="toggleTheme()">🌙 다크</button>
+        <button class="btn btn-primary" onclick="prevSlide()">◀ 이전</button>
+        <button class="btn btn-primary" onclick="nextSlide()">다음 ▶</button>
+      </div>
+    </div>
+
+    <div class="stage">
+      <!-- SLIDE 1: 표지 -->
+      <section class="slide active">
+        <div>
+          <div class="s-kicker">MBN골드 김동호 · 무손실 정밀 녹취록 15편(11/24~12/14) 통합 분석</div>
+          <h1 class="s-title" style="font-size:38px;margin-top:16px;">투자의정석 김동호<br/>주식투자 철학 & 실전 매매 바이블</h1>
+          <p class="s-sub" style="font-size:17px;">거시·이평선 판독부터 수급 게임이론, 차트 패턴, 30%+10% 사이클링 히트 계좌 복구까지</p>
+          <div class="grid-5" style="margin-top:26px;">
+            <div class="box blue"><h3>01 거시·지수</h3><p>300·600일선<br/>평원형 바닥 횡보</p></div>
+            <div class="box purple"><h3>02 수급 게임</h3><p>작은 산 보부상<br/>외인 비중 7~10%</p></div>
+            <div class="box green"><h3>03 섹터 선정</h3><p>주는 건 먹고<br/>연어 섹터 공략</p></div>
+            <div class="box amber"><h3>04 차트·매도</h3><p>무릎 매수·음선<br/>1/3 분할 매도</p></div>
+            <div class="box red"><h3>05 계좌 복구</h3><p>30% 현금화<br/>사이클링 히트</p></div>
+          </div>
+        </div>
+        <div class="s-foot"><span>출처: 김동호 무손실 정밀 녹취록 15편 (약 1.8MB 원문·슬라이드·HTS 판독)</span><span>1 / 10</span></div>
+      </section>
+
+      <!-- SLIDE 2: 바닥에 급등 없다 -->
+      <section class="slide">
+        <div>
+          <div class="s-kicker">Chapter 01 · 시장 바닥 판독</div>
+          <h2 class="s-title">"바닥에 급등 없다" — 진바닥 판별 3대 법칙</h2>
+          <p class="s-sub">약세장의 10~12% 반등(급락폭 38% 되돌림)은 숏커버일 뿐, 진짜 바닥은 기간과 침묵으로 완성된다.</p>
+          <div class="grid-3">
+            <div class="box blue">
+              <h3>① 기간 바닥 (오목 함수)</h3>
+              <ul>
+                <li>V자 반등 기대 금지</li>
+                <li>최소 1.5~3개월, 길게는 9~10개월 등락하며 쌍바닥·다중 아래꼬리 구축</li>
+                <li>약세장 전 종목 화려한 급등일은 오히려 <strong>단기 반등 고점 신호</strong></li>
+              </ul>
+            </div>
+            <div class="box purple">
+              <h3>② 침묵의 법칙 (역발상)</h3>
+              <ul>
+                <li>정부 당국자 · 유명 애널리스트 · 미디어 3대 주체가 모두 공포에 위축</li>
+                <li>아무도 '바닥'을 외치지 못할 때가 진짜 바닥</li>
+                <li>상투에서 "더 간다"는 신호를 가장 경계 ("간다는 놈 조심하라")</li>
+              </ul>
+            </div>
+            <div class="box green">
+              <h3>③ 유동성 & 정책 신호</h3>
+              <ul>
+                <li>연준(FRB) 금리 인하 또는 QE 전환 확인</li>
+                <li>증안펀드는 보수적으로 PBR 0.9배 부근('절대 안 물릴 자리')에 투입</li>
+                <li>자사주 매수는 하방 방어일 뿐 추세 전환 수단이 아님</li>
+              </ul>
+            </div>
+          </div>
+          <div class="quote">"얼마나 빠질까에서 언제 1차 매수할까로 관점을 바꾸고, 기준가까지 독사같이 기다려라."</div>
+        </div>
+        <div class="s-foot"><span>김동호 투자철학 · 1장 거시·지수</span><span>2 / 10</span></div>
+      </section>
+
+      <!-- SLIDE 3: 이평선 지하 1~6층 -->
+      <section class="slide">
+        <div>
+          <div class="s-kicker">Chapter 01 · 기술적 마지노선</div>
+          <h2 class="s-title">이동평균선 '지하 1~6층' 법칙 & 300일선 2개월 룰</h2>
+          <p class="s-sub">이동평균선은 단순한 선이 아니라, 해당 기간 절반 동안 거래한 투자자들의 '머리 위 매물대'다.</p>
+          <div class="floor-stack">
+            <div class="floor-row" style="border-left:5px solid #2563eb;">
+              <strong>120일선</strong><span class="pill">지하 1층</span>
+              <span>최근 6개월 거래자 중심가 — 이탈 시 단기 기술적 반등만 허용, V자 회복 기대 금지</span>
+            </div>
+            <div class="floor-row" style="border-left:5px solid #d97706;">
+              <strong>200일선</strong><span class="pill" style="background:var(--amber-soft);color:var(--amber);">지하 2층 (금지선)</span>
+              <span>최근 100일(5~6개월) 매물대 — <strong>200일선 이하 종목은 원칙적 매수 금지</strong> (마이크론·브로드컴 저항)</span>
+            </div>
+            <div class="floor-row" style="border-left:5px solid #7c3aed;">
+              <strong>300일선</strong><span class="pill" style="background:var(--purple-soft);color:var(--purple);">옅은 끈끈이</span>
+              <span><strong>'2개월 룰'</strong>: 이탈 후 2개월 내 미회복 시(과거 탈환 2/16) 600일선 도달 확률 압도적</span>
+            </div>
+            <div class="floor-row" style="border-left:5px solid #dc2626;">
+              <strong>600일선</strong><span class="pill" style="background:var(--red-soft);color:var(--red);">슈퍼 끈끈이 (지하 6층)</span>
+              <span>최근 1.5~3년 전체 매물대 — 600일선 붕괴 종목은 추세 회복 전까지 <strong>전면 매매 금지</strong></span>
+            </div>
+          </div>
+          <div class="quote">"300일선 터치 후 나오는 일시적 '날갯짓' 반등에 속지 말고, 리스크 관리·매도 자리로 인식하라."</div>
+        </div>
+        <div class="s-foot"><span>김동호 투자철학 · 이평선 원칙</span><span>3 / 10</span></div>
+      </section>
+
+      <!-- SLIDE 4: 고원형 vs 평원형 -->
+      <section class="slide">
+        <div>
+          <div class="s-kicker">Chapter 01 · 2026~2027 장세 구조</div>
+          <h2 class="s-title">2021년 '고원형' vs 현재 '평원형(지렁이 횡보)'</h2>
+          <p class="s-sub">지수가 바닥에서 10개월 횡보하는 지금이 오히려 지수 불안 없이 테마주가 폭발하는 최고의 종목장이다.</p>
+          <div class="grid-2">
+            <div class="box red">
+              <h3>⛰️ 2021년 '고원형' (고점 횡보)</h3>
+              <ul>
+                <li>지수 고점권에서 1~12월(10~12개월) 등락</li>
+                <li>삼성전자 고점 보유자는 1년 내내 손실</li>
+                <li>자산주 → 원전주(300~500%) 급등했으나</li>
+                <li><strong>"지수가 빠질 때 같이 빠지지 않을까"</strong> 늘 불안감("후달림") 상존</li>
+              </ul>
+            </div>
+            <div class="box green">
+              <h3>🌾 2026~2027 '평원형' (바닥 횡보)</h3>
+              <ul>
+                <li>내년 5~6월 반도체 둔화를 주가가 선반영해 바닥권 진입</li>
+                <li>코스피는 <strong>"지렁이 기어가듯"</strong> 9~10개월 바닥 횡보</li>
+                <li>더 빠질 자리가 없는 <strong>'지수 안정'</strong> 국면</li>
+                <li><strong>보안·로봇·6G·유리기판</strong> 테마가 지수 불안 없이 자신 있게 폭발!</li>
+              </ul>
+            </div>
+          </div>
+          <div class="box amber" style="margin-top:14px;">
+            <strong>⚠️ 절대 매매 금지 구간:</strong> 지수와 개별주가 동반 급락하며 하루에 1,000~1,200종목씩 빠지는 <strong>전면 하락장</strong>에서는 개별주 매매도 즉시 중단하고 관망한다.
+          </div>
+        </div>
+        <div class="s-foot"><span>김동호 투자철학 · 지수 구조와 종목장의 분리</span><span>4 / 10</span></div>
+      </section>
+
+      <!-- SLIDE 5: 수급 게임이론 -->
+      <section class="slide">
+        <div>
+          <div class="s-kicker">Chapter 02 · 수급 게임이론</div>
+          <h2 class="s-title">외국인 '노랑머리 산적' & '작은 산 보부상' 전략</h2>
+          <p class="s-sub">외국인이 산채를 꾸린 대형 수출주에서 정면 대결하지 말고, 외국인 비중이 낮은 코스닥 중소형 섹터에서 싸워라.</p>
+          <div class="grid-2">
+            <div class="box blue">
+              <h3>⚖️ 현·선물 상계 & 체급 보정</h3>
+              <ul>
+                <li>외인 현물 3조 순매수 착시 금지 → <strong>지수선물·주식선물 매도 차감 후 실질 수급</strong> 확인</li>
+                <li>코스닥 시총은 코스피의 1/10 → 코스닥 기관 2조 매수 = <strong>코스피 20조 매수 위력</strong></li>
+                <li>외인은 PBR 0.9배 미만 완전 저평가 외에는 한국 대형주 매수 소극적</li>
+              </ul>
+            </div>
+            <div class="box purple">
+              <h3>🎯 코스닥 외인 비중 게임이론</h3>
+              <ul>
+                <li><strong>반도체 소부장 (외인 비중 36~37%)</strong>: 주가를 올리면 외국인 매물 폭탄 → 회피</li>
+                <li><strong>비반도체 중소형 (외인 비중 7~10%)</strong>: 개인 예탁금(70~80조) + 기관 수급만으로 압도 가능</li>
+                <li><strong>정태적 PER 함정 탈피</strong>: 경기민감주는 실적 최악(PER 10~20배)에 사서 최상(PER 2~4배)에 매도</li>
+              </ul>
+            </div>
+          </div>
+          <div class="quote">"명산 길목에 산적(외국인)이 버티고 있으면, 산적이 없는 '작은 산'을 넘나드는 보부상 전략을 써야 산다."</div>
+        </div>
+        <div class="s-foot"><span>김동호 투자철학 · 2장 수급 게임이론</span><span>5 / 10</span></div>
+      </section>
+
+      <!-- SLIDE 6: 주는 건 먹고 (봄철 나물 비유) -->
+      <section class="slide">
+        <div>
+          <div class="s-kicker">Chapter 02 · 섹터 선정 대원칙</div>
+          <h2 class="s-title">"주는 건 먹고, 안 주는 건 먹지 마라"</h2>
+          <p class="s-sub">3~4월 봄철에 아직 싹도 안 튼 논밭(대형 반도체)을 쳐다보지 말고, 산과 들에서 봄나물(주도 순환 테마)을 캐라.</p>
+          <div class="grid-2">
+            <div class="box red">
+              <h3>🌾 안 주는 논밭 (소외·경계 섹터)</h3>
+              <ul>
+                <li><strong>반도체 대형주</strong>: 내년 5~6월 범용 D램 하락 · 자사주 종료 · 감산 전 반전 불가</li>
+                <li><strong>수출 대형주</strong>: 원/달러 1,320원 이하 환율 역풍</li>
+                <li><strong>바이오</strong>: 금리의 역함수 — 고금리 장기화 구간 1년간 소외</li>
+                <li><strong>⚠️ 순환매 끝자락 경보</strong>: 소외주(바이오·2차전지·철강)가 갑자기 급등하면 순환매 1바퀴 완료 → 익일 추격 금지!</li>
+              </ul>
+            </div>
+            <div class="box green">
+              <h3>🌿 수익을 주는 산과 들 ('연어 섹터')</h3>
+              <ul>
+                <li><strong>보안 / 양자암호</strong>: AI 해킹(+89%) + PQC 의무 교체 → 글로벌 투자 +110%</li>
+                <li><strong>로봇 / 피지컬AI</strong>: CES 모멘텀 · 2050년 5조 달러(3~5년 대세 상승)</li>
+                <li><strong>6G / 위성통신</strong>: 8년 만의 슈퍼사이클 · AI 트래픽 폭발</li>
+                <li><strong>차기 순환</strong>: 유리기판(양산 임박) → 화장품(1월 중순~) → 저PBR 자산주</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <div class="s-foot"><span>김동호 투자철학 · 섹터 선택과 순환매 경보</span><span>6 / 10</span></div>
+      </section>
+
+      <!-- SLIDE 7: 차트 패턴 6선 -->
+      <section class="slide">
+        <div>
+          <div class="s-kicker">Chapter 03 · 종목 발굴 & 차트 패턴</div>
+          <h2 class="s-title">김동호 시그니처 매수·차트 6대 공식</h2>
+          <p class="s-sub">실적·글로벌 밸류체인·1~3년 메가트렌드 3대 요건을 통과한 종목만 차트 급소에서 공략한다.</p>
+          <table>
+            <thead>
+              <tr><th>공식 / 태그</th><th>핵심 원리 및 진입 타점</th><th>대표 사례</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>① 무릎 매수 · 음선 분할</strong></td><td><strong>양선(양봉) 추격 절대 금지</strong>. 바닥 탈출 초입('무릎')에서 음봉·흔들림 시 분할 매수</td><td>윈스테크넷, 브릴스, 한국정보인증</td></tr>
+              <tr><td><strong>② 보호예수 소화 · 신규 3인방</strong></td><td>고점 물린 '썩은 물량'이 없는 신규 상장주가 보호예수 물량을 소화한 직후 폭발</td><td>브릴스, 인텔리빅스, 빅웨이브로보틱스</td></tr>
+              <tr><td><strong>③ 선(先)메모 후(後)돌파</strong></td><td>미리 사서 지치지 말고 메모장에 적어 둔 뒤 쐐기·허리띠 상단 돌파 확인 시 진입</td><td>쏠리드(10,800원), RFHIC, 동국제약</td></tr>
+              <tr><td><strong>④ 낙타봉 목표치 기법</strong></td><td>파동형 상승 시 바로 앞 직전 전고점은 제외하고 <strong>그 앞선 전전 고점</strong>을 1차 목표로 설정</td><td>보안주·로봇주 다수</td></tr>
+              <tr><td><strong>⑤ 역헤드앤숄더 · 바닥 눕힘</strong></td><td>고점 대비 1/3~1/6 충분한 가격 조정 후 600일선 안정·역헤드앤숄더 완성</td><td>비아트론, 제이앤티씨, 비츠로테크</td></tr>
+              <tr><td><strong>⑥ 윗꼬리 양선 법칙</strong></td><td>과거 고점에 윗꼬리 양선이 있으면 그 고점을 돌파하는 양선 출현 뒤에야 진짜 고점</td><td>지니언스, 안랩 돌파 초입</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="s-foot"><span>김동호 투자철학 · 3장 차트 패턴</span><span>7 / 10</span></div>
+      </section>
+
+      <!-- SLIDE 8: 투자경고와 1/3 분할매도 -->
+      <section class="slide">
+        <div>
+          <div class="s-kicker">Chapter 03 · 빅사이클 매도 규율</div>
+          <h2 class="s-title">투자경고 = '노란 카드(훈장)' & 1/3 분할 매도</h2>
+          <p class="s-sub">증권사가 "테마주"라고 깎아내리는 빅사이클 초기에 전량 매도하면 +100~200% 추가 대시세를 놓친다.</p>
+          <div class="grid-2">
+            <div class="box amber">
+              <h3>🟨 투자경고 해석 (훈장론)</h3>
+              <ul>
+                <li>지니언스·안랩·라온시큐어 등 대장주의 투자경고는 <strong>퇴장(레드카드)이 아닌 노란 카드(훈장)</strong></li>
+                <li>단, 실적이 뒷받침되지 않는 테마 급등주(예: 샌즈랩)는 방어적 대응 필수</li>
+                <li>비경고·실적 겸비 대안주(<strong>윈스테크넷</strong>: 63분기 흑자·PER 12배)로 순환 공략</li>
+              </ul>
+            </div>
+            <div class="box blue">
+              <h3>✂️ 1/2 매도의 함정 → 1/3 분할 매도</h3>
+              <ul>
+                <li>목표가 도달 시 절반(1/2)씩 팔면 물량이 급감해 슈퍼사이클 수익 극대화 실패</li>
+                <li><strong>1/3씩 분할 매도</strong>해 원금을 회수하고, 남은 리스크 프리 물량으로 고점까지 추세 추종</li>
+                <li>과거 SK하이닉스 HBM처럼 AI 보안도 매출 비중 폭증 시 상투 예단 금물</li>
+              </ul>
+            </div>
+          </div>
+          <div class="quote">"1차 목표치에서는 전량 매도가 아니라 '차익 실현 비율'만 관리하며 빅사이클을 열어둬라."</div>
+        </div>
+        <div class="s-foot"><span>김동호 투자철학 · 매도 규율</span><span>8 / 10</span></div>
+      </section>
+
+      <!-- SLIDE 9: 사이클링 히트 계좌 복구 -->
+      <section class="slide">
+        <div>
+          <div class="s-kicker">Chapter 04 · 계좌 운용 & 손실 복구 수학</div>
+          <h2 class="s-title">30% 현금화 + 10% 비중 '사이클링 히트' 공식</h2>
+          <p class="s-sub">반 토막 계좌(1억 → 5,000만 원)를 대형주 단타가 아닌, 3개월 1사이클 분기 릴레이로 완전 복구하는 수학.</p>
+          <div class="grid-3">
+            <div class="box">
+              <h3>STEP 1 · 30% 현금화</h3>
+              <p>기존 보유 대형주 <strong>70%(3,500만 원)는 유지</strong>하고, <strong>30%(1,500만 원)만</strong> 골고루 매도해 실탄 확보</p>
+            </div>
+            <div class="box blue">
+              <h3>STEP 2 · 10%씩 3종목 분산</h3>
+              <p>현재 계좌(5,000만 원) 기준 <strong>10% 비중(500만 원) × 3종목</strong>으로 무릎 자리 주도주 진입</p>
+            </div>
+            <div class="box green">
+              <h3>STEP 3 · 분기별 안타 4개</h3>
+              <p>1Q <strong>+500%</strong> · 2Q <strong>+150%</strong> · 3Q <strong>+300%</strong> · 4Q <strong>+100%</strong><br/>→ 연간 누적 <strong>1,000%(+5,000만 원)</strong></p>
+            </div>
+          </div>
+          <div class="box purple" style="margin-top:14px;">
+            <strong>🏆 결과 시뮬레이션:</strong> 기존 보유분 3,500만 원이 1년 내내 제자리여도, 개별주 수익 +5,000만 원 합산 시 <strong>연말 계좌 1억 3,500만 원(+35% 순수익)</strong> 달성! (실제 김동호 계좌: 지니언스 +338% 공략으로 6,900만 원 → 1억 2,866만 원 복구)
+          </div>
+        </div>
+        <div class="s-foot"><span>김동호 투자철학 · 4장 계좌 복구 공식</span><span>9 / 10</span></div>
+      </section>
+
+      <!-- SLIDE 10: 2027 순환매 로드맵 -->
+      <section class="slide">
+        <div>
+          <div class="s-kicker">Chapter 05 · 2026.12 ~ 2027 실전 실행 로드맵</div>
+          <h2 class="s-title">김동호 2027 분기별 섹터 순환 & 핵심 종목 지도</h2>
+          <p class="s-sub">한 섹터 리듬 = 집중 급등 2~3개월 + 고점 등락 1개월. 다음 주자 섹터를 미리 메모하고 돌파 시 바통 터치!</p>
+          <table>
+            <thead>
+              <tr><th>시기</th><th>주도 섹터</th><th>핵심 종목 & 김동호 타점</th><th>전략</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>12월 현재</strong></td><td><strong>보안 / 양자암호</strong></td><td><strong>윈스테크넷</strong>(목표 3.4만), <strong>한국정보인증</strong>(1.3~1.5만), 지니언스·안랩</td><td>비경고 대안주 공략 · 선도주 부분차익</td></tr>
+              <tr><td><strong>12월~1월</strong></td><td><strong>로봇 / 피지컬AI</strong></td><td><strong>브릴스</strong>(음봉), <strong>빅웨이브·인텔리빅스</strong>(신규3인방), 대성하이텍·디아이씨</td><td>CES 삼성 로봇 선행 → 자동차 로봇 후행</td></tr>
+              <tr><td><strong>12월~2027</strong></td><td><strong>6G / 위성통신</strong></td><td><strong>RFHIC</strong>(목표 14만), <strong>쏠리드</strong>(10,800원 돌파→1.7~1.8만), LIG아큐버</td><td>8년 슈퍼사이클 · 저항 돌파 확인</td></tr>
+              <tr><td><strong>1월 중순~</strong></td><td><strong>한류 / 화장품</strong></td><td><strong>동국제약</strong>(분봉 급소), 에이피알, 달바글로벌, 한국콜마·코스맥스</td><td>선메모 후 1월 중순 시동 확인 매수</td></tr>
+              <tr><td><strong>상~하반기</strong></td><td><strong>유리기판 · 저PBR</strong></td><td><strong>비아트론</strong>(목표 2.4만), <strong>제이앤티씨</strong>(4.5~5만), KCC·F&F홀딩스</td><td>양산 임박 바닥 탈출 · 자산주 장기 호흡</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="s-foot"><span>투자의정석 김동호 추종 관제실 (013) · 구글드라이브 '김동호' 폴더 보관본</span><span>10 / 10</span></div>
+      </section>
+    </div>
+
+    <div class="deck-footer">
+      <div class="dots" id="dots"></div>
+      <div class="progress-track"><div class="progress-fill" id="prog"></div></div>
+      <span id="counter" style="font-size:12.5px;font-weight:700;color:var(--muted);">1 / 10</span>
+    </div>
+  </div>
+
+  <script>
+    const slides = [...document.querySelectorAll('.slide')];
+    let cur = 0;
+    const dotsBox = document.getElementById('dots');
+    slides.forEach((_, i) => {
+      const b = document.createElement('button');
+      b.className = 'dot';
+      b.title = `슬라이드 ${i + 1}`;
+      b.onclick = () => go(i);
+      dotsBox.appendChild(b);
+    });
+    function go(i) {
+      cur = (i + slides.length) % slides.length;
+      slides.forEach((s, idx) => s.classList.toggle('active', idx === cur));
+      [...dotsBox.children].forEach((d, idx) => d.classList.toggle('active', idx === cur));
+      document.getElementById('prog').style.width = `${((cur + 1) / slides.length) * 100}%`;
+      document.getElementById('counter').textContent = `${cur + 1} / ${slides.length}`;
+    }
+    function nextSlide() { go(cur + 1); }
+    function prevSlide() { go(cur - 1); }
+    function toggleTheme() {
+      document.body.classList.toggle('dark');
+      document.getElementById('btnTheme').textContent = document.body.classList.contains('dark') ? '☀️ 화이트' : '🌙 다크';
+    }
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); nextSlide(); }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); prevSlide(); }
+    });
+    go(0);
+  </script>
+</body>
+</html>
