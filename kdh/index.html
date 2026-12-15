@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="김동호 추종" />
+  <meta name="theme-color" content="#2563eb" />
+  <title>김동호(투자의정석) 전용 추종 관제실 — 013</title>
+  <link rel="stylesheet" href="./styles.css?v=20261215e" />
+</head>
+<body class="light">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo">동호</div>
+      <div>
+        <div class="brand-title">김동호 추종 관제실 <span id="latestDateBadge" class="badge b-hold">로딩 중</span></div>
+        <div class="brand-sub" id="brandSub">투자의정석 1인 심화 추종 · 매크로 300/600일선 · 백테스트</div>
+      </div>
+    </div>
+
+    <div class="global-search">
+      <input id="globalSearchInput" type="text" placeholder="🔍 전종목 심층 분석 검색 (종목명/티커)..." autocomplete="off" />
+      <div id="globalSearchDropdown" class="search-dropdown"></div>
+    </div>
+
+    <div class="top-actions">
+      <button class="btn btn-naver-out pc-only" id="btnTopNaverLogin" title="앱 전체 공용 네이버 인앱 QR 로그인 (1회 로그인으로 모든 종목 포카라·프리미엄 공유)">🔐 네이버 QR 로그인</button>
+      <button class="btn btn-primary" id="btnOpenPhilosophy" title="김동호 무손실 녹취록 15편 기반 주식투자 철학 바이블">📚 투자철학</button>
+      <a href="./slides.html" target="_blank" class="btn btn-primary" style="background:#7c3aed;border-color:#7c3aed;" title="노트북LM 스타일 김동호 투자철학 10장 비주얼 슬라이드">🎞️ 철학 슬라이드</a>
+      <button class="btn" id="btnOpenTranscriptViewer" title="김동호 녹취록 열람 및 구글드라이브 김동호 폴더 보관함">📖 녹취록 보기</button>
+      <button class="btn pc-only" id="btnOpenArchive" title="김동호 30일(한 달) 아카이브 & 녹취록앱 정밀 제작 연동">🎙️ 30일·녹취록앱</button>
+      <button class="btn pc-only" id="btnRefreshPrices" title="전 종목 시세 + 매크로 300/600일선 갱신">💹 시세 갱신</button>
+      <button class="btn btn-primary pc-only" id="btnPublishGithub" style="background:#059669;border-color:#059669;" title="GitHub Pages 원클릭 배포 (와이파이 없이 모바일 LTE/5G로 24시간 열람)">🚀 모바일 배포</button>
+      <button class="btn pc-only" id="btnOpenSettings">⚙️ 설정</button>
+      <button class="btn pc-only" id="btnOpenCoach">💬 AI 코치</button>
+      <button class="btn" id="btnToggleTheme" title="화이트/다크 배경 전환">🌙 다크</button>
+    </div>
+  </header>
+
+  <!-- 🚨 보유 종목 경고 & 관심 종목 타점 알림 배너 -->
+  <section id="alertBanner" class="alert-banner hidden"></section>
+
+  <main class="layout">
+    <!-- 좌측 사이드바 -->
+    <aside class="sidebar">
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">📅 김동호 방송 캘린더</div>
+          <span id="bcCountBadge" class="badge b-watch">0건</span>
+        </div>
+        <div class="cal-nav">
+          <button class="btn btn-sm" id="calPrev">◀</button>
+          <strong id="calMonthLabel">2026-12</strong>
+          <button class="btn btn-sm" id="calNext">▶</button>
+        </div>
+        <div id="calGrid" class="cal-grid"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">📺 김동호 재생목록 최신 영상</div>
+          <a href="https://youtube.com/playlist?list=PLPB7fttrF1YKkHTvUFvP1AeAQ4oWlFZDr" target="_blank" style="font-size:11.5px;">유튜브 ↗</a>
+        </div>
+        <div id="ytList" class="yt-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">📌 향후 핵심 일정</div>
+        </div>
+        <div id="eventsList" class="rule-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">⚠️ 김동호 매매 원칙 & 경고</div>
+        </div>
+        <div id="rulesList" class="rule-list"></div>
+      </div>
+    </aside>
+
+    <!-- 우측 메인 관제실 -->
+    <section>
+      <!-- 상단: 김동호 매크로 & 300/600일선 관제판 -->
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">
+            🌡️ 김동호 매크로 & 300/600일선 관제판
+            <span id="marketStanceBadge" class="badge b-watch">-</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span id="priceUpdatedAt" style="font-size:11.5px;color:var(--text-muted);"></span>
+            <button class="btn btn-sm" id="btnToggleMacro">접기</button>
+          </div>
+        </div>
+        <div id="macroBody">
+          <div id="marketRegimeBox" class="regime-banner"></div>
+          <div id="marketSummaryBox" style="font-size:13px;margin-bottom:10px;padding:10px 12px;background:var(--bg);border-radius:9px;border:1px solid var(--border);"></div>
+          <div id="macroGrid" class="macro-grid"></div>
+          <div id="stanceStrip" class="stance-strip"></div>
+        </div>
+      </div>
+
+      <!-- 메인 5탭 -->
+      <nav class="tabs">
+        <button class="tab-btn active" data-tab="stocks">📊 종목 추종 보드</button>
+        <button class="tab-btn" data-tab="virtual-pf">🎯 가상 김동호 포트폴리오</button>
+        <button class="tab-btn" data-tab="rotation">🔄 순환매 로드맵 & 밸류체인</button>
+        <button class="tab-btn" data-tab="backtest">🏆 실전 성과 백테스트</button>
+        <button class="tab-btn" data-tab="portfolio">💼 내 포트폴리오</button>
+      </nav>
+
+      <!-- TAB 1: 종목 추종 보드 -->
+      <div id="tab-stocks" class="tab-pane active">
+        <div class="card">
+          <div class="filter-bar">
+            <input id="stockSearch" type="text" placeholder="종목명·티커·근거 검색..." style="min-width:210px;" />
+            <select id="sectorFilter"><option value="">전체 섹터</option></select>
+            <select id="actionFilter">
+              <option value="">전체 시그널 (최신 방송 우선)</option>
+              <option value="latest">🔥 최신 방송 언급 종목만</option>
+              <option value="spring_greens">🌿 봄나물(주도) 섹터만</option>
+              <option value="buy_dip">✅ 음선 분할 적기만</option>
+              <option value="positive">적극 매수 · 분할매수</option>
+              <option value="upgraded">↗ 직전 대비 스탠스 상향</option>
+              <option value="farmland">🌾 논밭(소외·경계) 섹터</option>
+              <option value="danger">🚨 경계 · 익절 · 설거지</option>
+              <option value="portfolio">⭐ 내 보유/관심 종목만</option>
+            </select>
+            <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;padding:4px 8px;border:1px solid var(--border);border-radius:8px;background:var(--bg);">
+              <input id="hideForbiddenFloor" type="checkbox" /> 🚫 지하2·6층(매수금지) 제외
+            </label>
+            <span id="stockCountLabel" style="margin-left:auto;font-size:12px;color:var(--text-muted);"></span>
+          </div>
+          <div id="patternChips" class="chip-group"></div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>관심</th>
+                  <th>종목 / 역할</th>
+                  <th>섹터 (봄나물/논밭)</th>
+                  <th>김동호 스탠스 / 층수·가드레일</th>
+                  <th>패턴 태그</th>
+                  <th>언급 이력</th>
+                  <th>현재가 / 등락</th>
+                  <th>추천대비</th>
+                  <th>진입 타점 / 핵심 근거</th>
+                </tr>
+              </thead>
+              <tbody id="stocksTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 1.5: 가상 김동호 포트폴리오 (섹터별 · 카이로스 TXT 연동) -->
+      <div id="tab-virtual-pf" class="tab-pane">
+        <div class="card vpf-hero-card">
+          <div class="vpf-hero-top">
+            <div>
+              <div class="vpf-title">🎯 가상 김동호 포트폴리오 <span id="vpfMetaBadge" class="badge b-hold">7개 섹터 · 49종목</span></div>
+              <div class="vpf-sub" id="vpfSubText">방송 녹취록·브리핑 전수 취합 기반 가상 모델 포트폴리오 · 종목 클릭 시 심층분석 모달 오픈</div>
+            </div>
+            <div class="vpf-kairos-bar">
+              <a class="btn btn-primary" href="/api/kairos-txt?scope=grouped" download>📥 카이로스 7섹터 통합 TXT (추천)</a>
+              <a class="btn" href="/api/kairos-txt?scope=all" download>📥 단일그룹 전체 TXT (49종목)</a>
+              <button class="btn" id="btnVpfCopyAll">📋 전체 코드 복사</button>
+              <button class="btn" id="btnVpfKairosHelp">❓ 카이로스 등록법</button>
+            </div>
+          </div>
+
+          <div id="vpfKairosGuide" class="vpf-guide-box hidden">
+            <strong>📌 미래에셋 카이로스(KAIROS) HTS 관심종목 TXT 불러오기 (공식 [VERSION] 규격 · CP949 자동 생성)</strong>
+            <ol>
+              <li>카이로스 상단 화면번호 창에 <code>0164</code> (관심종목) 입력 후 실행</li>
+              <li>관심종목 창 <strong>[등록]</strong> → <strong>[관심종목 가져오기/내보내기]</strong> → <strong>[txt 형식의 관심종목 가져오기]</strong> 클릭</li>
+              <li><strong>7개 섹터 그룹 한 번에 등록(추천)</strong>: 상단 <strong>[📥 카이로스 7섹터 통합 TXT]</strong> 파일을 선택하면 7개 섹터가 각각 별도 관심그룹으로 자동 생성됩니다.</li>
+              <li><strong>원하는 섹터만 개별 등록</strong>: 아래 각 섹터 카드의 <strong>[📥 섹터 TXT]</strong> 파일을 선택해 <strong>[내 그룹에 추가하기]</strong></li>
+            </ol>
+          </div>
+
+          <div id="vpfPrinciples" class="vpf-principles"></div>
+
+          <!-- 섹터별 비중 시각화 바 -->
+          <div class="vpf-alloc-wrap">
+            <div class="vpf-alloc-head">
+              <span>📊 섹터별 권장 비중 배분 (합계 100% · 반도체/바이오 0%)</span>
+              <span id="vpfPriceTime" style="font-size:11.5px;color:var(--text-muted);"></span>
+            </div>
+            <div id="vpfAllocBar" class="vpf-alloc-bar"></div>
+            <div id="vpfSectorPills" class="vpf-sector-pills"></div>
+          </div>
+
+          <div class="vpf-filter-row">
+            <input id="vpfSearchInput" type="text" placeholder="🔍 포트폴리오 내 종목명 · 종목코드 · 목표가 · 설명 검색..." />
+            <select id="vpfBadgeFilter">
+              <option value="">전체 포지션</option>
+              <option value="buy">🟢 최우선·돌파 매수</option>
+              <option value="acc">🔵 무릎·분할 매집</option>
+              <option value="hold">🟣 핵심 보유 (대장주)</option>
+              <option value="watch">🟡 1월 중순·돌파 대기</option>
+              <option value="trim">🟠 슈팅 시 부분 차익</option>
+            </select>
+            <span id="vpfCountLabel" class="vpf-count-label"></span>
+          </div>
+        </div>
+
+        <div id="vpfSectorsWrap" class="vpf-sectors-wrap"></div>
+
+        <div class="card vpf-avoid-card">
+          <div class="card-head">
+            <div class="card-title">🚫 명시적 회피 · 경계 종목 (가상 포트폴리오 비중 0%)</div>
+            <span class="badge b-avoid">매수 금지 · 관망</span>
+          </div>
+          <div id="vpfAvoidedWrap" class="vpf-avoid-grid"></div>
+        </div>
+      </div>
+
+      <!-- TAB 2: 순환매 로드맵 & 밸류체인 -->
+      <div id="tab-rotation" class="tab-pane">
+        <div class="card" style="margin-bottom:14px;">
+          <div class="card-head">
+            <div class="card-title">🗓️ 김동호 월별·일정별 순환매 로드맵</div>
+          </div>
+          <div id="roadmapGrid" class="roadmap-grid"></div>
+        </div>
+
+        <div class="card" style="margin-bottom:14px;">
+          <div class="card-head">
+            <div class="card-title">🎯 김동호 섹터별 역할 보드 (대장주 · 신규3인방 · 눌림목 · 설거지경계)</div>
+          </div>
+          <div id="sectorBoard" class="sector-board"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title">🔗 강세 섹터 밸류체인 & 당일 대장판독</div>
+            <div style="display:flex;gap:6px;">
+              <button class="btn btn-sm btn-primary" id="btnVcLeader">👑 당일 대장판독</button>
+              <button class="btn btn-sm" id="btnGoingTg">📡 고잉 텔레그램</button>
+            </div>
+          </div>
+          <div id="goingTgBox" style="display:none;margin-bottom:10px;padding:10px;background:var(--bg);border-radius:8px;border:1px solid var(--border);max-height:200px;overflow-y:auto;"></div>
+          <div id="vcGrid" class="vc-grid"></div>
+        </div>
+      </div>
+
+      <!-- TAB 3: 실전 성과 백테스트 -->
+      <div id="tab-backtest" class="tab-pane">
+        <div id="btKpiGrid" class="kpi-grid"></div>
+        <div class="card" style="margin-bottom:14px;">
+          <div class="card-head"><div class="card-title">📈 섹터별 적중률 & 평균 수익률</div></div>
+          <div id="btSectorStats" class="kpi-grid" style="margin-bottom:0;"></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title">📋 김동호 긍정 추천(buy/accumulate) 종목별 백테스트 상세</div>
+            <span style="font-size:11.5px;color:var(--text-muted);">최초 긍정 추천일 종가 & 익일 시가 대비</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>종목</th>
+                  <th>섹터</th>
+                  <th>최초 추천일</th>
+                  <th>추천가(종가)</th>
+                  <th>현재가</th>
+                  <th>종가 수익률</th>
+                  <th>익일시가 수익률</th>
+                  <th>최고 수익률(Max)</th>
+                  <th>최대 낙폭(MDD)</th>
+                  <th>경과</th>
+                </tr>
+              </thead>
+              <tbody id="btTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 4: 내 포트폴리오 -->
+      <div id="tab-portfolio" class="tab-pane">
+        <!-- 김동호 '사이클링 히트' 계좌 복구 플래너 -->
+        <div class="card" style="margin-bottom:14px;">
+          <div class="card-head">
+            <div class="card-title">⚾ 김동호 '사이클링 히트' 계좌 복구 플래너 (30% 현금화 + 10% 3종목 분기별 릴레이)</div>
+            <button class="btn btn-sm" id="btnCyclingPreset">📖 김동호 예시 (1억→5천 복구)</button>
+          </div>
+          <div class="cycling-inputs">
+            <label><span>초기 원금(만 원)</span><input id="cyPrincipal" type="number" value="10000" min="100" step="100" /></label>
+            <label><span>현재 계좌액(만 원)</span><input id="cyCurrent" type="number" value="5000" min="100" step="100" /></label>
+            <label><span>1분기 목표(%)</span><input id="cyQ1" type="number" value="150" step="10" /></label>
+            <label><span>2분기 목표(%)</span><input id="cyQ2" type="number" value="100" step="10" /></label>
+            <label><span>3분기 목표(%)</span><input id="cyQ3" type="number" value="150" step="10" /></label>
+            <label><span>4분기 목표(%)</span><input id="cyQ4" type="number" value="100" step="10" /></label>
+          </div>
+          <div id="cyclingResult" class="cycling-result"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title">💼 내 보유 / 관심 종목 실전 추종 & 1/3 분할 매도 체크리스트</div>
+            <button class="btn btn-sm btn-primary" id="btnSavePortfolio">💾 포트폴리오 저장</button>
+          </div>
+          <p style="font-size:12px;color:var(--text-muted);margin:0 0 10px;">
+            종목 추종 보드에서 ☆ 아이콘을 클릭해 추가하세요. 보유 종목에 김동호의 <strong>익절·경계·설거지</strong>나 <strong>지하6층(600일선 붕괴)</strong> 경고가 발생하면 상단 배너에 즉시 표시되며, 보유 수량 입력 시 <strong>1/3 분할 매도 수량</strong>이 자동 계산됩니다.
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>구분</th>
+                  <th>종목</th>
+                  <th>현재가</th>
+                  <th>평단가(원)</th>
+                  <th>수량</th>
+                  <th>평가손익 / 1/3 분할매도</th>
+                  <th>김동호 스탠스 · 층수 · 가드레일</th>
+                  <th>메모</th>
+                  <th>삭제</th>
+                </tr>
+              </thead>
+              <tbody id="pfTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 우측 슬라이드: 종목 생애주기 드로어 -->
+  <div id="stockDrawerBackdrop" class="drawer-backdrop">
+    <div class="drawer">
+      <div class="modal-head">
+        <div>
+          <strong id="drawerTitle" style="font-size:17px;">종목명</strong>
+          <div id="drawerSub" style="font-size:12px;color:var(--text-muted);"></div>
+        </div>
+        <button class="btn btn-sm" id="btnCloseDrawer">✕</button>
+      </div>
+      <div id="drawerBody" style="display:flex;flex-direction:column;gap:12px;"></div>
+    </div>
+  </div>
+
+  <!-- 모달 1: 개별 종목 심층 분석 (4대 신호등 · 캔들 · 006 DB · 1장 브리핑 · 포카라 인앱 QR 로그인) -->
+  <div id="analysisModalBackdrop" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <div>
+          <strong id="anTitle" style="font-size:17px;">종목 심층 분석</strong>
+          <span id="anSub" style="font-size:12px;color:var(--text-muted);margin-left:8px;"></span>
+        </div>
+        <button class="btn btn-sm" onclick="closeModal('analysisModalBackdrop')">✕</button>
+      </div>
+      <div id="anBody"></div>
+    </div>
+  </div>
+
+  <!-- 모달 2: 네이버 포카라 인앱 QR 코드 로그인 -->
+  <div id="qrModalBackdrop" class="modal-backdrop">
+    <div class="modal modal-sm">
+      <div class="modal-head">
+        <strong>📱 네이버 프리미엄(포카라) 인앱 QR 로그인</strong>
+        <button class="btn btn-sm" id="btnCloseQr">✕</button>
+      </div>
+      <div id="qrBody" style="text-align:center;padding:10px 0;"></div>
+    </div>
+  </div>
+
+  <!-- 모달 3: 김동호 전용 AI 코치 -->
+  <div id="coachModalBackdrop" class="modal-backdrop">
+    <div class="modal modal-sm">
+      <div class="modal-head">
+        <strong>💬 김동호 전용 AI 코치</strong>
+        <button class="btn btn-sm" onclick="closeModal('coachModalBackdrop')">✕</button>
+      </div>
+      <div class="chip-group" id="coachPresets">
+        <button class="filter-chip" data-q="브릴스 지금 들어가도 돼?">브릴스 지금 들어가도 돼?</button>
+        <button class="filter-chip" data-q="김동호 관점에서 반도체는 언제쯤 봐야 해?">반도체 언제쯤 봐야 해?</button>
+        <button class="filter-chip" data-q="내 보유 종목 중 김동호가 경계한 거 있어?">내 보유 종목 경고 체크</button>
+        <button class="filter-chip" data-q="지금 연어 섹터 대장주랑 신규 3인방 정리해줘">연어 섹터 대장주 정리</button>
+      </div>
+      <div id="coachLog" class="chat-log"></div>
+      <div style="display:flex;gap:8px;">
+        <input id="coachInput" type="text" placeholder="김동호 방송 데이터 기반으로 무엇이든 질문하세요..." style="flex:1;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);" />
+        <button class="btn btn-primary" id="btnSendCoach">전송</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 모달 4: 일간 브리핑 & 무손실 정밀 녹취록 뷰어 -->
+  <div id="briefingModalBackdrop" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <strong id="briefingTitle">일간 브리핑</strong>
+          <div id="briefingModeTabs" style="display:none;gap:5px;">
+            <button class="btn btn-sm btn-primary" id="btnBriefSummary">📰 요약 브리핑</button>
+            <button class="btn btn-sm" id="btnBriefLossless">📖 무손실 정밀 녹취록 전문</button>
+          </div>
+        </div>
+        <button class="btn btn-sm" onclick="closeModal('briefingModalBackdrop')">✕</button>
+      </div>
+      <div id="briefingBody" style="line-height:1.7;"></div>
+    </div>
+  </div>
+
+  <!-- 모달 7: 30일(한 달) 아카이브 & 녹취록앱(C:\녹취록앱만들기001) 정밀 제작 연동 -->
+  <div id="archiveModalBackdrop" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <div>
+          <strong>🎙️ 김동호 30일(한 달) 아카이브 & 녹취록앱 정밀 제작</strong>
+          <span id="archiveAppBadge" class="badge b-watch" style="margin-left:6px;">확인 중</span>
+        </div>
+        <button class="btn btn-sm" onclick="closeModal('archiveModalBackdrop')">✕</button>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;padding:10px 12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;">
+        <div style="font-size:12.5px;">
+          <strong>무손실 정밀 녹취록 파이프라인 (`C:\녹취록앱만들기001`)</strong><br/>
+          <span style="color:var(--text-muted);">미수집 영상을 녹취록앱 대기열에 보내 슬라이드·오디오 전사 수준의 초정밀 녹취록을 만든 뒤 013으로 바로 가져올 수 있습니다.</span>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn btn-sm btn-primary" id="btnImportLossless">📥 녹취록앱 완성본 가져오기</button>
+          <a href="http://127.0.0.1:8765" target="_blank" class="btn btn-sm">녹취록앱 열기 ↗</a>
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;">
+          <label><input type="checkbox" id="optCaptureSlides" checked /> 슬라이드·차트 캡처</label>
+          <label><input type="checkbox" id="optForceAudio" /> 오디오 정밀 전사(고품질)</label>
+          <label><input type="checkbox" id="optAutoRun" checked /> 등록 후 자동 실행 요청</label>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn btn-sm" id="btnSelectMissing">미수집 전체 선택</button>
+          <button class="btn btn-sm btn-primary" id="btnEnqueueSelected">🎙️ 선택 영상 → 녹취록앱 등록</button>
+          <button class="btn btn-sm" id="btnSync30Days">⚡ 미수집 빠른 자막 수집 (30일)</button>
+        </div>
+      </div>
+
+      <div class="table-wrap" style="max-height:420px;overflow-y:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:32px;"><input type="checkbox" id="chkAllArchive" /></th>
+              <th style="width:95px;">게시일</th>
+              <th style="width:120px;">수집 상태</th>
+              <th>방송 제목</th>
+              <th style="width:70px;">링크</th>
+            </tr>
+          </thead>
+          <tbody id="archiveTbody">
+            <tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-muted);">김동호 최근 30일 재생목록 불러오는 중...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- 모달 5: 자막 직접 입력 -->
+  <div id="transcriptModalBackdrop" class="modal-backdrop">
+    <div class="modal modal-sm">
+      <div class="modal-head">
+        <strong>📋 김동호 방송 자막/녹취록 직접 입력</strong>
+        <button class="btn btn-sm" onclick="closeModal('transcriptModalBackdrop')">✕</button>
+      </div>
+      <div class="form-group">
+        <label>방송 날짜</label>
+        <input id="trDate" type="date" />
+      </div>
+      <div class="form-group">
+        <label>방송 제목</label>
+        <input id="trTitle" type="text" placeholder="예: 12/15 김동호 시황 및 로봇·보안 관심주" />
+      </div>
+      <div class="form-group">
+        <label>자막 / 녹취록 본문 (유튜브 429 제한 시 바로 붙여넣기)</label>
+        <textarea id="trContent" rows="10" placeholder="여기에 방송 자막이나 녹취록을 붙여넣으세요..."></textarea>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button class="btn" onclick="closeModal('transcriptModalBackdrop')">취소</button>
+        <button class="btn btn-primary" id="btnSubmitTranscript">✨ 즉시 분석 & 반영</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 모달 6: AI·수집 설정 -->
+  <div id="settingsModalBackdrop" class="modal-backdrop">
+    <div class="modal modal-sm">
+      <div class="modal-head">
+        <strong>⚙️ AI · 수집 설정 (.env)</strong>
+        <button class="btn btn-sm" onclick="closeModal('settingsModalBackdrop')">✕</button>
+      </div>
+      <div id="settingsStatus" style="font-size:12px;margin-bottom:10px;padding:8px 10px;background:var(--bg);border-radius:8px;border:1px solid var(--border);"></div>
+      <div class="form-group">
+        <label>Gemini API Key (새로 입력 시에만 변경)</label>
+        <input id="setGeminiKey" type="password" placeholder="AIza..." />
+      </div>
+      <div class="form-group">
+        <label>Gemini 모델</label>
+        <select id="setGeminiModel">
+          <option value="gemini-2.5-flash">gemini-2.5-flash (권장)</option>
+          <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (빠름)</option>
+          <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>yt-dlp 브라우저 쿠키 (유튜브 429 우회용)</label>
+        <select id="setCookiesBrowser">
+          <option value="">사용 안 함</option>
+          <option value="chrome">Chrome</option>
+          <option value="edge">Edge</option>
+          <option value="firefox">Firefox</option>
+          <option value="whale">Whale</option>
+        </select>
+      </div>
+      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:14px;">
+        <div style="display:flex;gap:6px;">
+          <button class="btn btn-sm" id="btnTestGemini">🔌 연결 테스트</button>
+          <button class="btn btn-sm" id="btnUpgradeCaches">✨ 로컬 캐시 업그레이드</button>
+        </div>
+        <button class="btn btn-primary" id="btnSaveSettings">💾 설정 저장</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 모달 8: 📖 김동호 녹취록 보기 & 구글드라이브 보관함 -->
+  <div id="trViewerModalBackdrop" class="modal-backdrop">
+    <div class="modal" style="width:min(1060px,97vw);">
+      <div class="modal-head">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <strong>📖 김동호 녹취록 보관함 & 구글드라이브</strong>
+          <span id="gdStatusBadge" class="badge b-accumulate">구글드라이브 연결됨</span>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+          <button class="btn btn-sm btn-primary pc-only" id="btnUploadAllGdrive">☁️ 전체 구글드라이브 보관</button>
+          <a id="btnOpenGdriveFolder" href="https://drive.google.com/drive/folders/1KaahmIEaSlVAOQ0wRizKfILUTvRduy8n" target="_blank" class="btn btn-sm">📂 구글드라이브 김동호 폴더 ↗</a>
+          <button class="btn btn-sm" onclick="closeModal('trViewerModalBackdrop')">✕</button>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:310px minmax(0,1fr);gap:14px;min-height:480px;">
+        <div style="border-right:1px solid var(--border);padding-right:10px;max-height:70vh;overflow-y:auto;">
+          <div style="font-size:12px;font-weight:700;color:var(--text-muted);margin-bottom:8px;">보관된 김동호 녹취록 목록</div>
+          <div id="trViewerList" style="display:flex;flex-direction:column;gap:7px;"></div>
+        </div>
+        <div style="display:flex;flex-direction:column;max-height:70vh;">
+          <div id="trViewerHead" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding-bottom:8px;border-bottom:1px solid var(--border);margin-bottom:10px;">
+            <strong id="trViewerDocTitle">좌측에서 녹취록을 선택하세요</strong>
+            <div id="trViewerDocActions" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+          </div>
+          <div id="trViewerContent" style="flex:1;overflow-y:auto;line-height:1.7;padding-right:6px;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 모달 9: 📚 김동호 주식투자 철학 바이블 문서 뷰어 -->
+  <div id="philosophyModalBackdrop" class="modal-backdrop">
+    <div class="modal" style="width:min(980px,96vw);">
+      <div class="modal-head">
+        <strong>📚 투자의정석 김동호 — 주식투자 철학 & 실전 매매 바이블</strong>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <a href="./slides.html" target="_blank" class="btn btn-sm btn-primary" style="background:#7c3aed;border-color:#7c3aed;">🎞️ 슬라이드로 보기 ↗</a>
+          <a id="btnPhilGdriveDoc" href="https://drive.google.com/drive/folders/1KaahmIEaSlVAOQ0wRizKfILUTvRduy8n" target="_blank" class="btn btn-sm">☁️ 구글드라이브 김동호 폴더 ↗</a>
+          <a href="https://notebook.google.com/notebook/b5edabba-b5d4-47fb-ac97-63c21f433834" target="_blank" class="btn btn-sm">📓 김동호 추종 NotebookLM ↗</a>
+          <button class="btn btn-sm" onclick="closeModal('philosophyModalBackdrop')">✕</button>
+        </div>
+      </div>
+      <div id="philosophyBody" style="line-height:1.75;padding:4px 6px;"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+  <script src="./app.js?v=20261215e"></script>
+</body>
+</html>
