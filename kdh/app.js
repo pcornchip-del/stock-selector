@@ -1,0 +1,2130 @@
+/* 김동호(투자의정석) 전용 추종 관제실 (013) 프론트엔드 SPA */
+let DASH = null;
+let PORTFOLIO = { items: {} };
+let VC_DATA = { sectors: [] };
+let VC_QUOTES = {};
+let ACTIVE_PATTERN = '';
+let CAL_YEAR = 2026;
+let CAL_MONTH = 12;
+let QR_POLL_TIMER = null;
+let QR_CALLBACK = null;
+let NAVER_SESSION = { logged_in: false, updated_at: '', message: '' };
+let CURRENT_ANALYSIS = null;
+let CURRENT_BRIEF_DATE = '';
+let ARCHIVE_VIDEOS = [];
+let TR_VIEWER_ITEMS = [];
+let TR_VIEWER_ACTIVE_DATE = '';
+
+const $ = (id) => document.getElementById(id);
+
+function esc(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function fmtNum(n, digits = 0) {
+  if (n === null || n === undefined || Number.isNaN(Number(n))) return '-';
+  return Number(n).toLocaleString('ko-KR', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
+function fmtPct(n) {
+  if (n === null || n === undefined || Number.isNaN(Number(n))) return '-';
+  const v = Number(n);
+  return `${v > 0 ? '+' : ''}${v.toFixed(2)}%`;
+}
+
+function pctClass(n) {
+  if (n === null || n === undefined || Number(n) === 0) return 'flat';
+  return Number(n) > 0 ? 'up' : 'down';
+}
+
+function toast(msg, ms = 3200) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove('show'), ms);
+}
+
+function openModal(id) { $(id).classList.add('open'); }
+function closeModal(id) { $(id).classList.remove('open'); }
+window.closeModal = closeModal;
+
+function renderSparkline(vals, w = 68, h = 22) {
+  if (!vals || vals.length < 2) return '';
+  const min = Math.min(...vals);
+  const max = Math.max(...vals);
+  const span = max - min || 1;
+  const pts = vals.map((v, i) => {
+    const x = (i / (vals.length - 1)) * (w - 4) + 2;
+    const y = h - 2 - ((v - min) / span) * (h - 4);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(' ');
+  const color = vals[vals.length - 1] >= vals[0] ? '#ef4444' : '#3b82f6';
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="vertical-align:middle;"><polyline fill="none" stroke="${color}" stroke-width="1.6" points="${pts}"/></svg>`;
+}
+
+function mdToHtml(md) {
+  const lines = String(md || '').split('\n');
+  let html = '';
+  let inList = false;
+  for (const raw of lines) {
+    const line = raw.trimEnd();
+    if (/^###\s+/.test(line)) {
+      if (inList) { html += '</ul>'; inList = false; }
+      html += `<h4 style="margin:12px 0 6px;">${inlineMd(line.replace(/^###\s+/, ''))}</h4>`;
+    } else if (/^##\s+/.test(line)) {
+      if (inList) { html += '</ul>'; inList = false; }
+      html += `<h3 style="margin:14px 0 6px;border-bottom:1px solid var(--border);padding-bottom:4px;">${inlineMd(line.replace(/^##\s+/, ''))}</h3>`;
+    } else if (/^#\s+/.test(line)) {
+      if (inList) { html += '</ul>'; inList = false; }
+      html += `<h2 style="margin:0 0 8px;">${inlineMd(line.replace(/^#\s+/, ''))}</h2>`;
+    } else if (/^\s*-\s+/.test(line)) {
+      if (!inList) { html += '<ul style="margin:4px 0 8px 18px;padding:0;">'; inList = true; }
+      html += `<li style="margin-bottom:4px;">${inlineMd(line.replace(/^\s*-\s+/, ''))}</li>`;
+    } else if (!line.trim()) {
+      if (inList) { html += '</ul>'; inList = false; }
+    } else {
+      if (inList) { html += '</ul>'; inList = false; }
+      html += `<p style="margin:4px 0;">${inlineMd(line)}</p>`;
+    }
+  }
+  if (inList) html += '</ul>';
+  return html;
+}
+
+function inlineMd(s) {
+  return esc(s)
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/`([^`]+)`/g, '<code style="background:var(--bg);padding:1px 5px;border-radius:4px;font-size:12px;">$1</code>');
+}
+
+let STATIC_MODE = location.hostname.endsWith('github.io') || location.protocol === 'file:';
+let STATIC_BUNDLE = null;
+let _STATIC_PROMISE = null;
+
+function _loadMobilePortfolio() {
+  try {
+    const raw = localStorage.getItem('kdh_mobile_portfolio');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        return { updated_at: localStorage.getItem('kdh_mobile_portfolio_at') || '', items: parsed };
+      }
+    }
+  } catch (e) {}
+  return { updated_at: '', items: {} };
+}
+
+function _saveMobilePortfolio(items) {
+  const ts = new Date().toISOString().slice(0, 16).replace('T', ' ');
+  localStorage.setItem('kdh_mobile_portfolio', JSON.stringify(items || {}));
+  localStorage.setItem('kdh_mobile_portfolio_at', ts);
+  return { updated_at: ts, items: items || {} };
+}
+
+async function ensureStaticBundle() {
+  if (STATIC_BUNDLE) return STATIC_BUNDLE;
+  if (!_STATIC_PROMISE) {
+    _STATIC_PROMISE = fetch(`./bundle.json?t=${Date.now()}`)
+      .then((r) => {
+        if (!r.ok) throw new Error('bundle.json 로드 실패');
+        return r.json();
+      })
+      .then((data) => {
+        STATIC_BUNDLE = data;
+        STATIC_MODE = true;
+        document.body.classList.add('static-mode');
+        const sub = $('brandSub');
+        if (sub && !sub.querySelector('.static-mode-pill')) {
+          sub.innerHTML += ` <span class="static-mode-pill">📱 모바일 웹 (${esc(data.generated_at || '')})</span>`;
+        }
+        return data;
+      });
+  }
+  return _STATIC_PROMISE;
+}
+
+function _buildStaticFallbackAnalysis(tk, nm, dash) {
+  const stocks = (dash && dash.stocks) || [];
+  const kdh = stocks.find((s) => (tk && s.ticker === tk) || (nm && s.name === nm)) || null;
+  const ticker = tk || (kdh && kdh.ticker) || '';
+  const name = nm || (kdh && kdh.name) || ticker;
+  const act = (kdh && kdh.latest_action) || 'watch';
+  const l0Light = (act === 'buy' || act === 'accumulate') ? 'green' : ((act === 'avoid' || act === 'take_profit') ? 'red' : 'yellow');
+  return {
+    ok: true,
+    ticker,
+    name,
+    kdh_stock: kdh,
+    intel: {
+      quote: kdh ? { price: kdh.price, change_pct: kdh.change_pct, volume: kdh.volume } : {},
+      news: [],
+    },
+    candles: { candles: [] },
+    taerin_db: {},
+    judgment: {
+      verdict: kdh ? `김동호 시그널: ${kdh.action_label || act}` : '모바일 스냅샷 요약',
+      summary: kdh ? (kdh.latest_thesis || '김동호 방송 타임라인을 확인하세요.') : '실시간 차트·수급 심층 분석은 PC 앱에서 최신화 후 [모바일 배포] 시 스냅샷에 포함됩니다.',
+      signals: [
+        {
+          label: '① 김동호 시그널',
+          light: kdh ? l0Light : 'gray',
+          status: kdh ? `${kdh.action_label} (${kdh.mention_count}회 · ${kdh.role_in_sector || ''})` : '최근 방송 미언급',
+          detail: (kdh && kdh.latest_thesis ? kdh.latest_thesis.slice(0, 100) : ''),
+        },
+      ],
+    },
+    cached_brief: null,
+  };
+}
+
+async function _handleStaticGet(url) {
+  const b = await ensureStaticBundle();
+  const u = new URL(url, location.href);
+  const path = u.pathname.replace(/^.*\/api\//, '/api/');
+  const q = u.searchParams;
+
+  if (path === '/api/dashboard') {
+    const dash = { ...(b.dashboard || {}) };
+    dash.portfolio = _loadMobilePortfolio();
+    return dash;
+  }
+  if (path === '/api/virtual-portfolio') return b.virtual_portfolio || { ok: false, sectors: [], avoided: [] };
+  if (path === '/api/value-chains') return b.value_chains || { sectors: [] };
+  if (path === '/api/philosophy') return b.philosophy || { ok: false, markdown: '문서 없음' };
+  if (path === '/api/naver/session') return { ok: true, logged_in: false, message: '모바일 정적 모드' };
+  if (path === '/api/briefing') {
+    const dt = q.get('date') || '';
+    const mode = q.get('mode') || 'summary';
+    const map = b.briefings || {};
+    return map[`${dt}:${mode}`] || map[`${dt}:summary`] || { ok: false, date: dt, markdown: `# ${dt} 브리핑 없음` };
+  }
+  if (path === '/api/transcripts/list') return b.transcripts_list || { ok: true, items: [], gdrive: {} };
+  if (path === '/api/transcripts/view') {
+    const dt = q.get('date') || '';
+    const kind = q.get('kind') || 'lossless';
+    const docs = b.transcripts || {};
+    return docs[`${dt}:${kind}`] || docs[`${dt}:lossless`] || docs[`${dt}:raw`] || { ok: false, error: '해당 녹취록이 번들에 없습니다.' };
+  }
+  if (path === '/api/stock/analysis') {
+    const tk = (q.get('ticker') || '').trim();
+    const nm = (q.get('name') || '').trim();
+    const snaps = b.stock_snapshots || {};
+    if (tk && snaps[tk]) return snaps[tk];
+    if (nm) {
+      const hit = Object.values(snaps).find((s) => s && s.name === nm);
+      if (hit) return hit;
+    }
+    return _buildStaticFallbackAnalysis(tk, nm, b.dashboard);
+  }
+  if (path === '/api/stock/search') {
+    const kw = (q.get('q') || '').trim().toLowerCase();
+    if (!kw) return { ok: true, results: [] };
+    const seen = new Set();
+    const results = [];
+    const pushItem = (ticker, name, market) => {
+      const key = ticker || name;
+      if (!key || seen.has(key)) return;
+      if ((name || '').toLowerCase().includes(kw) || (ticker || '').toLowerCase().includes(kw)) {
+        seen.add(key);
+        results.push({ ticker: ticker || '', name: name || '', market: market || 'KRX' });
+      }
+    };
+    ((b.dashboard && b.dashboard.stocks) || []).forEach((s) => pushItem(s.ticker, s.name, s.market));
+    ((b.virtual_portfolio && b.virtual_portfolio.sectors) || []).forEach((sec) => {
+      (sec.stocks || []).forEach((st) => pushItem(st.ticker, st.name, st.market));
+    });
+    return { ok: true, results: results.slice(0, 15) };
+  }
+  if (path === '/api/vc-quotes') {
+    const names = (q.get('names') || '').split(',').map((s) => s.trim()).filter(Boolean);
+    const quotes = {};
+    const byName = {};
+    ((b.dashboard && b.dashboard.stocks) || []).forEach((s) => {
+      if (s.name && s.price != null) byName[s.name] = { price: s.price, change_pct: s.change_pct, ticker: s.ticker };
+    });
+    ((b.virtual_portfolio && b.virtual_portfolio.sectors) || []).forEach((sec) => {
+      (sec.stocks || []).forEach((st) => {
+        if (st.name && st.price != null && !byName[st.name]) {
+          byName[st.name] = { price: st.price, change_pct: st.change_pct, ticker: st.ticker };
+        }
+      });
+    });
+    names.forEach((n) => { if (byName[n]) quotes[n] = byName[n]; });
+    return { ok: true, quotes };
+  }
+  if (path === '/api/stock/candles') {
+    const tk = (q.get('ticker') || '').trim();
+    const snap = (b.stock_snapshots || {})[tk];
+    return { ok: true, candles: (snap && snap.candles) || { candles: [] } };
+  }
+  return { ok: false, error: '모바일 정적 웹에서는 PC 전용 기능을 지원하지 않습니다.' };
+}
+
+async function apiGet(url) {
+  if (STATIC_MODE) return _handleStaticGet(url);
+  try {
+    const res = await fetch(url);
+    if (!res.ok && res.status === 404 && url.includes('/api/dashboard')) {
+      STATIC_MODE = true;
+      return _handleStaticGet(url);
+    }
+    return await res.json();
+  } catch (e) {
+    if (url.includes('/api/')) {
+      STATIC_MODE = true;
+      return _handleStaticGet(url);
+    }
+    throw e;
+  }
+}
+
+async function apiPost(url, body = {}) {
+  if (STATIC_MODE) {
+    if (url === '/api/portfolio') {
+      const pf = _saveMobilePortfolio(body.items || {});
+      return { ok: true, portfolio: pf };
+    }
+    return {
+      ok: false,
+      error: '모바일 정적 웹(GitHub Pages)에서는 조회 및 내 포트폴리오 로컬 저장만 지원합니다. PC 앱에서 실행 후 [🚀 모바일 배포]를 눌러주세요.',
+    };
+  }
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return res.json();
+}
+
+/* ── 초기 로딩 ── */
+function applyTheme(mode) {
+  const isLight = mode !== 'dark';
+  document.body.classList.toggle('light', isLight);
+  localStorage.setItem('kdh_theme', isLight ? 'light' : 'dark');
+  const btn = $('btnToggleTheme');
+  if (btn) btn.textContent = isLight ? '🌙 다크' : '☀️ 화이트';
+}
+
+async function init() {
+  const saved = localStorage.getItem('kdh_theme') || 'light';
+  applyTheme(saved);
+  if (STATIC_MODE) {
+    document.body.classList.add('static-mode');
+    await ensureStaticBundle().catch(() => {});
+  }
+  bindEvents();
+  if (!STATIC_MODE) refreshNaverSessionStatus();
+  await loadDashboard();
+  loadValueChains();
+  loadVirtualPortfolio();
+}
+
+async function refreshNaverSessionStatus() {
+  try {
+    const st = await apiGet('/api/naver/session');
+    if (st && st.ok) {
+      NAVER_SESSION = st;
+      updateTopNaverButton();
+    }
+  } catch (e) {}
+}
+
+function updateTopNaverButton() {
+  const btn = $('btnTopNaverLogin');
+  if (!btn) return;
+  if (NAVER_SESSION.logged_in) {
+    btn.className = 'btn btn-naver-in';
+    btn.textContent = '✅ 네이버 로그인됨';
+    btn.title = `${NAVER_SESSION.message || '네이버 세션 유지 중'} · 클릭 시 인앱 QR 재로그인`;
+  } else {
+    btn.className = 'btn btn-naver-out';
+    btn.textContent = '🔐 네이버 QR 로그인';
+    btn.title = '앱 전체 공용 네이버 인앱 QR 로그인 (1회 로그인으로 모든 종목 포카라 공유)';
+  }
+}
+
+async function loadDashboard() {
+  try {
+    DASH = await apiGet('/api/dashboard');
+    PORTFOLIO = DASH.portfolio || { items: {} };
+    if (DASH.latest_date) {
+      const [y, m] = DASH.latest_date.split('-').map(Number);
+      if (y && m) { CAL_YEAR = y; CAL_MONTH = m; }
+    }
+    renderAll();
+  } catch (e) {
+    toast('대시보드 로딩 실패: ' + e.message);
+  }
+}
+
+function renderAll() {
+  if (!DASH) return;
+  $('latestDateBadge').textContent = DASH.latest_date ? `최신 ${DASH.latest_date}` : '데이터 없음';
+  $('bcCountBadge').textContent = `${DASH.broadcast_count}건`;
+  $('priceUpdatedAt').textContent = DASH.prices_updated_at ? `시세 갱신: ${DASH.prices_updated_at}` : '시세 미갱신';
+
+  renderAlertBanner();
+  renderCalendar();
+  renderYoutube();
+  renderEventsAndRules();
+  renderMacroPanel();
+  renderStockFilters();
+  renderStocksTable();
+  renderRotationBoard();
+  renderBacktest();
+  renderPortfolio();
+  renderCyclingHit();
+}
+
+/* ── 1. 🚨 보유 종목 경고 배너 ── */
+function renderAlertBanner() {
+  const alerts = DASH.portfolio_alerts || [];
+  const box = $('alertBanner');
+  if (!alerts.length) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+  box.classList.remove('hidden');
+  box.innerHTML = alerts.map((a) => `
+    <div class="alert-row ${a.severity}">
+      <div>
+        <strong>${a.severity === 'danger' ? '🚨 보유 종목 경고' : '🎯 타점 알림'}</strong>
+        <span> ${esc(a.message)}</span>
+        <span style="font-size:11px;color:var(--text-muted);">(${esc(a.date)})</span>
+      </div>
+      <button class="btn btn-sm" onclick="openStockDrawer('${esc(a.name)}')">타임라인 보기</button>
+    </div>
+  `).join('');
+}
+
+/* ── 2. 좌측 캘린더 · 유튜브 · 일정 · 원칙 ── */
+function renderCalendar() {
+  $('calMonthLabel').textContent = `${CAL_YEAR}-${String(CAL_MONTH).padStart(2, '0')}`;
+  const bcSet = new Set(DASH.broadcast_dates || []);
+  const firstDow = new Date(CAL_YEAR, CAL_MONTH - 1, 1).getDay();
+  const daysInMonth = new Date(CAL_YEAR, CAL_MONTH, 0).getDate();
+  const dows = ['일', '월', '화', '수', '목', '금', '토'];
+  let html = dows.map((d) => `<div class="cal-dow">${d}</div>`).join('');
+  for (let i = 0; i < firstDow; i++) html += `<div></div>`;
+  for (let d = 1; d <= daysInMonth; d++) {
+    const iso = `${CAL_YEAR}-${String(CAL_MONTH).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const has = bcSet.has(iso);
+    html += `<div class="cal-day ${has ? 'has-bc' : ''}" ${has ? `onclick="openBriefing('${iso}')" title="${iso} 김동호 방송 브리핑 보기"` : ''}>${d}</div>`;
+  }
+  $('calGrid').innerHTML = html;
+}
+
+function renderYoutube() {
+  const vids = DASH.youtube_videos || [];
+  $('ytList').innerHTML = vids.length ? vids.slice(0, 8).map((v) => `
+    <a class="yt-item" href="${esc(v.url)}" target="_blank">
+      <div style="font-weight:600;">${esc(v.title)}</div>
+      <div class="yt-date">${esc(v.published)}</div>
+    </a>
+  `).join('') : '<div style="font-size:12px;color:var(--text-muted);">유튜브 RSS를 불러오지 못했습니다.</div>';
+}
+
+function renderEventsAndRules() {
+  const evs = DASH.upcoming_events || [];
+  $('eventsList').innerHTML = evs.length ? evs.slice(0, 8).map((e) => `
+    <div class="rule-item" style="border-left-color:var(--primary);">
+      <div><strong>${esc(e.date || '예정')}</strong> · ${esc(e.event)}</div>
+      <div style="font-size:11.5px;color:var(--text-muted);">${esc(e.watch_points)}</div>
+    </div>
+  `).join('') : '<div style="font-size:12px;color:var(--text-muted);">등록된 일정 없음</div>';
+
+  const rules = DASH.rules_and_warnings || [];
+  $('rulesList').innerHTML = rules.length ? rules.slice(0, 10).map((r) => `
+    <div class="rule-item">
+      <div>${esc(r.text)}</div>
+      <div style="font-size:10.5px;color:var(--text-muted);">${esc(r.date)}</div>
+    </div>
+  `).join('') : '<div style="font-size:12px;color:var(--text-muted);">원칙 없음</div>';
+}
+
+/* ── 3. 상단 매크로 & 300/600일선 관제판 ── */
+function renderMacroPanel() {
+  const mv = DASH.latest_market_view || {};
+  const stanceMap = {
+    bullish: 'b-buy', cautious_bullish: 'b-accumulate', neutral: 'b-hold',
+    cautious_bearish: 'b-take_profit', bearish: 'b-avoid',
+  };
+  const badge = $('marketStanceBadge');
+  badge.className = `badge ${stanceMap[mv.stance] || 'b-watch'}`;
+  badge.textContent = mv.stance_label || mv.stance || '-';
+
+  // 김동호 시장 장세 신호등 렌더링
+  const rg = DASH.market_regime;
+  const rgBox = $('marketRegimeBox');
+  if (rg && rgBox) {
+    const m = rg.metrics || {};
+    rgBox.className = `regime-banner light-${esc(rg.light || 'green')}`;
+    rgBox.innerHTML = `
+      <div style="flex:1;min-width:260px;">
+        <div class="regime-title">${esc(rg.title)}</div>
+        <div style="font-size:11.5px;color:var(--text-muted);margin-bottom:3px;">${esc(rg.subtitle)}</div>
+        <div class="regime-guide">💡 ${esc(rg.action_guide)}</div>
+      </div>
+      <div class="regime-metrics">
+        <span class="regime-pill">상승 ${m.up_count ?? 0} / 하락 ${m.down_count ?? 0}</span>
+        ${m.spring_greens_avg_pct !== null && m.spring_greens_avg_pct !== undefined ? `<span class="regime-pill">🌿 봄나물 <strong class="${pctClass(m.spring_greens_avg_pct)}">${fmtPct(m.spring_greens_avg_pct)}</strong></span>` : ''}
+        ${m.farmland_avg_pct !== null && m.farmland_avg_pct !== undefined ? `<span class="regime-pill">🌾 논밭 <strong class="${pctClass(m.farmland_avg_pct)}">${fmtPct(m.farmland_avg_pct)}</strong></span>` : ''}
+      </div>
+    `;
+  }
+
+  $('marketSummaryBox').innerHTML = `
+    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+      <strong>${esc(mv.date)} · ${esc(mv.title)}</strong>
+      <button class="btn btn-sm" onclick="openBriefing('${esc(mv.date)}')">📰 브리핑 전문</button>
+    </div>
+    <div style="color:var(--text);">${esc(mv.summary)}</div>
+  `;
+
+  const statusLabel = {
+    above_300: '<span class="badge b-accumulate">300일선 위</span>',
+    between_300_600: '<span class="badge b-take_profit">300~600일선</span>',
+    below_600: '<span class="badge b-avoid">600일선 이탈</span>',
+    below_300: '<span class="badge b-take_profit">300일선 하회</span>',
+  };
+
+  const macros = DASH.macro_panel || [];
+  $('macroGrid').innerHTML = macros.map((m) => {
+    const digits = m.unit === '원' ? 0 : 2;
+    const ma300 = m.mas?.ma300;
+    const ma600 = m.mas?.ma600;
+    const lv = (m.kdh_levels || [])[0] || '';
+    return `
+      <div class="macro-card">
+        <div class="macro-top">
+          <span class="macro-name">${esc(m.name)}</span>
+          ${statusLabel[m.status] || ''}
+        </div>
+        <div class="macro-top">
+          <span class="macro-price">${fmtNum(m.price, digits)}<span style="font-size:11px;font-weight:500;">${esc(m.unit)}</span></span>
+          <span class="${pctClass(m.change_pct)}" style="font-size:12px;">${fmtPct(m.change_pct)}</span>
+        </div>
+        <div class="macro-ma">
+          ${ma300 ? `<span>300일: ${fmtNum(ma300, digits)} (${fmtPct(m.vs_ma300_pct)})</span>` : ''}
+          ${ma600 ? `<span>600일: ${fmtNum(ma600, digits)} (${fmtPct(m.vs_ma600_pct)})</span>` : ''}
+          ${m.session_note ? `<span style="font-size:10.5px;opacity:.85;">⏱ ${esc(m.session_note)}</span>` : ''}
+        </div>
+        ${lv ? `<div class="macro-level">📌 ${esc(lv)}</div>` : ''}
+      </div>
+    `;
+  }).join('');
+
+  const tl = DASH.market_timeline || [];
+  $('stanceStrip').innerHTML = tl.map((t) => `
+    <div class="stance-pill" onclick="openBriefing('${esc(t.date)}')" title="${esc(t.title)}">
+      <strong>${esc(t.date.slice(5))}</strong>
+      <span class="badge ${stanceMap[t.stance] || 'b-watch'}">${esc(t.stance_label.split(' ')[0])}</span>
+      <span style="color:var(--text-muted);">${t.stock_count}종목</span>
+    </div>
+  `).join('');
+}
+
+/* ── 4. TAB 1: 종목 추종 보드 ── */
+function renderStockFilters() {
+  const secs = [...new Set((DASH.stocks || []).map((s) => s.sector).filter(Boolean))];
+  const sel = $('sectorFilter');
+  const prev = sel.value;
+  sel.innerHTML = `<option value="">전체 섹터 (${secs.length})</option>` +
+    secs.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
+  sel.value = prev;
+
+  const catalog = DASH.pattern_catalog || [];
+  $('patternChips').innerHTML =
+    `<button class="filter-chip ${ACTIVE_PATTERN === '' ? 'active' : ''}" onclick="setPatternFilter('')">전체 패턴</button>` +
+    catalog.map((p) => `
+      <button class="filter-chip ${ACTIVE_PATTERN === p.tag ? 'active' : ''}" onclick="setPatternFilter('${esc(p.tag)}')" title="${esc(p.desc)}">#${esc(p.tag)}</button>
+    `).join('');
+}
+
+window.setPatternFilter = function(tag) {
+  ACTIVE_PATTERN = (ACTIVE_PATTERN === tag) ? '' : tag;
+  renderStockFilters();
+  renderStocksTable();
+};
+
+function getPfItem(name, ticker) {
+  const items = PORTFOLIO.items || {};
+  return items[ticker] || items[name] || null;
+}
+
+function renderStocksTable() {
+  const q = ($('stockSearch').value || '').trim().toLowerCase();
+  const sec = $('sectorFilter').value;
+  const actF = $('actionFilter').value;
+  const hideForbidden = Boolean($('hideForbiddenFloor')?.checked);
+
+  const filtered = (DASH.stocks || []).filter((s) => {
+    if (q) {
+      const hay = `${s.name} ${s.ticker} ${s.sector} ${s.latest_thesis} ${s.entry_zone} ${(s.pattern_tags || []).join(' ')} ${s.floor?.label || ''} ${s.guardrail?.badge || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    if (sec && s.sector !== sec) return false;
+    if (ACTIVE_PATTERN && !(s.pattern_tags || []).includes(ACTIVE_PATTERN)) return false;
+    if (hideForbidden && s.floor?.is_forbidden) return false;
+    if (actF === 'latest' && !s.is_latest_broadcast) return false;
+    if (actF === 'spring_greens' && s.sector_class?.code !== 'spring_greens') return false;
+    if (actF === 'farmland' && s.sector_class?.code !== 'farmland') return false;
+    if (actF === 'buy_dip' && s.guardrail?.signal !== 'buy_dip') return false;
+    if (actF === 'positive' && !['buy', 'accumulate'].includes(s.latest_action)) return false;
+    if (actF === 'upgraded' && s.stance_shift !== 'upgraded') return false;
+    if (actF === 'danger' && !(['avoid', 'take_profit'].includes(s.latest_action) || (s.pattern_tags || []).includes('설거지경계'))) return false;
+    if (actF === 'portfolio' && !getPfItem(s.name, s.ticker)) return false;
+    return true;
+  });
+
+  $('stockCountLabel').textContent = `표시 ${filtered.length} / 전체 ${(DASH.stocks || []).length}종목`;
+
+  const shiftBadge = {
+    upgraded: '<span style="color:var(--up);font-size:11px;font-weight:700;">↗ 상향</span>',
+    downgraded: '<span style="color:var(--down);font-size:11px;font-weight:700;">↘ 하향</span>',
+    new: '<span style="color:var(--green);font-size:11px;font-weight:700;">NEW</span>',
+    maintained: '<span style="color:var(--text-muted);font-size:11px;">유지</span>',
+  };
+
+  $('stocksTbody').innerHTML = filtered.map((s) => {
+    const pf = getPfItem(s.name, s.ticker);
+    const starIcon = pf?.status === 'holding' ? '💼' : (pf?.status === 'watch' ? '⭐' : '☆');
+    const tagsHtml = (s.pattern_tags || []).map((t) =>
+      `<span class="tag-chip ${t === '설거지경계' ? 'danger' : ''}">#${esc(t)}</span>`
+    ).join('');
+    const btRet = s.backtest ? `<span class="${pctClass(s.backtest.close_return_pct)}">${fmtPct(s.backtest.close_return_pct)}</span>` : '<span class="flat">-</span>';
+    const fl = s.floor || {};
+    const gr = s.guardrail || {};
+    const sc = s.sector_class || {};
+    const secBadge = sc.code === 'spring_greens'
+      ? `<div class="phil-pill phil-ok" title="${esc(sc.desc)}">${esc(sc.label)}</div>`
+      : (sc.code === 'farmland' ? `<div class="phil-pill phil-danger" title="${esc(sc.desc)}">${esc(sc.label)}</div>` : '');
+    const flBadge = fl.short_label && fl.short_label !== '-'
+      ? `<span class="phil-pill phil-${esc(fl.severity || 'neutral')}" title="${esc(fl.rule || '')}">${esc(fl.short_label)}</span>`
+      : '';
+    const grBadge = gr.badge
+      ? `<span class="phil-pill phil-${esc(gr.severity || 'neutral')}" title="${esc(gr.advice || '')}">${esc(gr.badge)}</span>`
+      : '';
+    return `
+      <tr onclick="openStockDrawer('${esc(s.name)}')">
+        <td onclick="event.stopPropagation()">
+          <button class="pf-star ${pf ? 'active' : ''}" title="클릭: ☆ → ⭐관심 → 💼보유 → 해제" onclick="cyclePortfolio('${esc(s.name)}','${esc(s.ticker)}')">${starIcon}</button>
+        </td>
+        <td>
+          <div style="font-weight:700;">
+            ${s.is_latest_broadcast ? '<span class="badge b-buy" style="margin-right:4px;font-size:10px;">🔥 최신</span>' : ''}${esc(s.name)}
+            <span style="font-size:11px;color:var(--text-muted);font-weight:400;">${esc(s.ticker)}</span>
+          </div>
+          <div style="font-size:11px;color:var(--text-muted);">${esc(s.role_in_sector || '')}</div>
+        </td>
+        <td>
+          <div>${esc(s.sector || '-')}</div>
+          ${secBadge}
+        </td>
+        <td>
+          <div><span class="badge b-${esc(s.latest_action)}">${esc(s.action_label)}</span> ${shiftBadge[s.stance_shift] || ''}</div>
+          <div>${flBadge}${grBadge}</div>
+        </td>
+        <td>${tagsHtml || '<span class="flat">-</span>'}</td>
+        <td style="white-space:nowrap;">
+          <strong>${s.mention_count}회</strong>
+          <div style="font-size:11px;color:var(--text-muted);">${esc(s.first_date.slice(5))}→${esc(s.last_date.slice(5))}</div>
+        </td>
+        <td style="white-space:nowrap;">
+          <div>${s.price ? fmtNum(s.price) + '원' : '-'} ${renderSparkline(s.sparkline)}</div>
+          <div class="${pctClass(s.change_pct)}" style="font-size:11.5px;">${fmtPct(s.change_pct)}</div>
+        </td>
+        <td style="white-space:nowrap;">${btRet}</td>
+        <td style="max-width:300px;">
+          ${s.entry_zone ? `<div style="font-size:12px;font-weight:600;color:var(--green);">🎯 ${esc(s.entry_zone)}</div>` : ''}
+          <div style="font-size:11.5px;color:var(--text-muted);">${esc(s.latest_thesis || '').slice(0, 95)}</div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+/* ── 우측 종목 생애주기 드로어 ── */
+window.openStockDrawer = function(name) {
+  const s = (DASH.stocks || []).find((x) => x.name === name);
+  if (!s) return;
+  $('drawerTitle').textContent = `${s.name} (${s.ticker || '비상장/미매핑'})`;
+  $('drawerSub').textContent = `${s.sector || '기타'} · ${s.role_in_sector || ''} · 총 ${s.mention_count}회 언급 (${s.first_date} ~ ${s.last_date})`;
+
+  const bt = s.backtest;
+  const btHtml = bt ? `
+    <div class="kpi-grid" style="grid-template-columns:repeat(2,1fr);margin-bottom:0;">
+      <div class="kpi-card"><div class="kpi-label">최초 추천(${esc(bt.entry_date)}) 종가 대비</div><div class="kpi-val ${pctClass(bt.close_return_pct)}">${fmtPct(bt.close_return_pct)}</div></div>
+      <div class="kpi-card"><div class="kpi-label">익일 시가 진입 대비</div><div class="kpi-val ${pctClass(bt.next_open_return_pct)}">${fmtPct(bt.next_open_return_pct)}</div></div>
+      <div class="kpi-card"><div class="kpi-label">기간 최고 수익률(Max)</div><div class="kpi-val up">${fmtPct(bt.max_gain_pct)}</div></div>
+      <div class="kpi-card"><div class="kpi-label">최대 낙폭(MDD)</div><div class="kpi-val down">${fmtPct(bt.mdd_pct)}</div></div>
+    </div>
+  ` : '';
+
+  const tags = (s.pattern_tags || []).map((t) => `<span class="tag-chip ${t === '설거지경계' ? 'danger' : ''}">#${esc(t)}</span>`).join('');
+  const fl = s.floor || {};
+  const gr = s.guardrail || {};
+  const sc = s.sector_class || {};
+  const philCard = `
+    <div class="card" style="padding:10px 12px;background:var(--bg);border-left:4px solid ${fl.severity === 'danger' || gr.severity === 'danger' ? 'var(--up)' : (gr.severity === 'ok' ? 'var(--green)' : 'var(--primary)')};">
+      <div style="font-weight:800;font-size:12.5px;margin-bottom:5px;">🏛️ 김동호 철학 자동 진단</div>
+      <div style="margin-bottom:5px;">
+        <span class="phil-pill phil-${sc.code === 'spring_greens' ? 'ok' : (sc.code === 'farmland' ? 'danger' : 'neutral')}">${esc(sc.label || '-')}</span>
+        <span class="phil-pill phil-${esc(fl.severity || 'neutral')}">${esc(fl.label || '이평 대기')}</span>
+        <span class="phil-pill phil-${esc(gr.severity || 'neutral')}">${esc(gr.badge || '-')}</span>
+      </div>
+      <div style="font-size:12px;margin-bottom:4px;">${esc(gr.advice || '')}</div>
+      <div style="font-size:11px;color:var(--text-muted);display:flex;gap:10px;flex-wrap:wrap;">
+        ${fl.ma120 ? `<span>120일: ${fmtNum(fl.ma120)}</span>` : ''}
+        ${fl.ma200 ? `<span>200일: ${fmtNum(fl.ma200)} (${fmtPct(fl.vs_ma200_pct)})</span>` : ''}
+        ${fl.ma300 ? `<span>300일: ${fmtNum(fl.ma300)} (${fmtPct(fl.vs_ma300_pct)}${fl.days_below_ma300 > 0 ? `, 이탈 ${fl.days_below_ma300}일` : ''})</span>` : ''}
+        ${fl.ma600 ? `<span>600일: ${fmtNum(fl.ma600)} (${fmtPct(fl.vs_ma600_pct)})</span>` : ''}
+      </div>
+    </div>
+  `;
+
+  $('drawerBody').innerHTML = `
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      <span class="badge b-${esc(s.latest_action)}">${esc(s.action_label)}</span>
+      ${s.price ? `<strong>${fmtNum(s.price)}원</strong> <span class="${pctClass(s.change_pct)}">${fmtPct(s.change_pct)}</span>` : ''}
+      ${s.ticker ? `<button class="btn btn-primary btn-sm" style="margin-left:auto;" onclick="openStockAnalysis('${esc(s.ticker)}','${esc(s.name)}')">🔬 심층 분석 (4대신호등·캔들·포카라)</button>` : ''}
+    </div>
+    ${philCard}
+    <div>${tags}</div>
+    ${s.entry_zone ? `<div class="card" style="padding:10px;background:var(--bg);"><div style="font-size:11.5px;color:var(--green);font-weight:700;">🎯 진입 타점</div><div>${esc(s.entry_zone)}</div></div>` : ''}
+    ${s.invalidation_rule ? `<div class="card" style="padding:10px;background:var(--bg);"><div style="font-size:11.5px;color:var(--up);font-weight:700;">🛑 손절 / 경계 기준</div><div>${esc(s.invalidation_rule)}</div></div>` : ''}
+    ${btHtml}
+    <div style="font-weight:700;font-size:13px;margin-top:4px;">🕒 김동호 방송 발언 히스토리 (최신순)</div>
+    ${(s.timeline || []).map((t) => `
+      <div class="timeline-card ${esc(t.action)}">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+          <strong>${esc(t.date)}</strong>
+          <span class="badge b-${esc(t.action)}">${esc(t.action_label)}</span>
+        </div>
+        ${t.price_notes ? `<div style="font-size:12px;color:var(--yellow);margin-bottom:3px;">💰 ${esc(t.price_notes)}</div>` : ''}
+        <div style="font-size:12.5px;">${esc(t.thesis)}</div>
+      </div>
+    `).join('')}
+  `;
+  $('stockDrawerBackdrop').classList.add('open');
+};
+
+/* ── 5. TAB 2: 순환매 로드맵 & 밸류체인 ── */
+function renderRotationBoard() {
+  const rm = DASH.rotation_roadmap || [];
+  $('roadmapGrid').innerHTML = rm.map((r) => `
+    <div class="roadmap-card ${r.phase === 'active' ? 'active' : ''}">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+        <strong>${esc(r.period)}</strong>
+        ${r.phase === 'active' ? '<span class="badge b-buy">진행 중</span>' : '<span class="badge b-watch">예정</span>'}
+      </div>
+      <div style="font-weight:700;margin-bottom:4px;">${esc(r.title)}</div>
+      <div style="margin-bottom:6px;">${(r.sectors || []).map((s) => `<span class="tag-chip">${esc(s)}</span>`).join('')}</div>
+      <div style="font-size:12px;color:var(--text-muted);">📌 ${esc(r.catalyst)}</div>
+      <div style="font-size:12px;margin-top:4px;">💡 ${esc(r.strategy)}</div>
+    </div>
+  `).join('');
+
+  const cards = DASH.sector_cards || [];
+  const stanceColor = { overweight: 'b-buy', positive: 'b-accumulate', neutral: 'b-hold', take_profit: 'b-take_profit', avoid: 'b-avoid' };
+  $('sectorBoard').innerHTML = cards.map((sc) => {
+    const grp = sc.grouped || {};
+    const roles = ['대장주', '신규3인방', '눌림목공략주', '설거지경계주'];
+    return `
+      <div class="sec-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+          <strong>${esc(sc.sector)}</strong>
+          <span class="badge ${stanceColor[sc.stance] || 'b-watch'}">${esc(sc.stance)}</span>
+        </div>
+        ${sc.timeframe ? `<div style="font-size:11.5px;color:var(--primary);margin-bottom:4px;">⏱ ${esc(sc.timeframe)}</div>` : ''}
+        <div style="font-size:12px;color:var(--text-muted);">${esc(sc.thesis || '')}</div>
+        <div class="role-grid">
+          ${roles.map((r) => `
+            <div class="role-box">
+              <div class="role-box-title">${esc(r)} (${(grp[r] || []).length})</div>
+              ${(grp[r] || []).slice(0, 4).map((x) => `
+                <div class="role-stock" onclick="openStockDrawer('${esc(x.name)}')">
+                  <span>${esc(x.name)}</span>
+                  <span class="${pctClass(x.change_pct)}">${x.change_pct !== null && x.change_pct !== undefined ? fmtPct(x.change_pct) : ''}</span>
+                </div>
+              `).join('') || '<div style="font-size:11px;color:var(--text-muted);">-</div>'}
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+async function loadValueChains() {
+  try {
+    const res = await apiGet('/api/value-chains');
+    VC_DATA = res.data || { sectors: [] };
+    renderValueChains();
+  } catch (e) {}
+}
+
+function renderValueChains() {
+  const secs = VC_DATA.sectors || [];
+  if (!secs.length) {
+    $('vcGrid').innerHTML = '<div style="color:var(--text-muted);">밸류체인 데이터가 없습니다.</div>';
+    return;
+  }
+  $('vcGrid').innerHTML = secs.slice(0, 12).map((sec) => {
+    const subs = sec.subsectors || sec.children || [];
+    return `
+      <div class="vc-card">
+        <div style="font-weight:800;font-size:13.5px;margin-bottom:6px;">${esc(sec.name || sec.sector)}</div>
+        ${subs.slice(0, 4).map((sub) => {
+          const stocks = (sub.stocks || []).map((st) => typeof st === 'string' ? st : st.name).filter(Boolean);
+          return `
+            <div style="margin-bottom:6px;">
+              <div style="font-size:11.5px;font-weight:700;color:var(--text-muted);">${esc(sub.name || sub.title)}</div>
+              <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:3px;">
+                ${stocks.slice(0, 8).map((nm) => {
+                  const q = VC_QUOTES[nm];
+                  const qTxt = q && q.change_pct !== undefined ? ` <span class="${pctClass(q.change_pct)}">${fmtPct(q.change_pct)}</span>` : '';
+                  const isLeader = q && q.change_pct >= 5;
+                  return `<span class="filter-chip" style="padding:2px 7px;${isLeader ? 'border-color:var(--up);' : ''}" onclick="quickOpenByName('${esc(nm)}')">${isLeader ? '👑 ' : ''}${esc(nm)}${qTxt}</span>`;
+                }).join('')}
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }).join('');
+}
+
+window.quickOpenByName = async function(name) {
+  const kdh = (DASH.stocks || []).find((x) => x.name === name);
+  if (kdh && kdh.ticker) {
+    openStockAnalysis(kdh.ticker, kdh.name);
+    return;
+  }
+  const res = await apiGet(`/api/stock/search?q=${encodeURIComponent(name)}`);
+  const hit = (res.results || [])[0];
+  if (hit) openStockAnalysis(hit.ticker, hit.name);
+  else toast(`'${name}' 종목코드를 찾지 못했습니다.`);
+};
+
+/* ── 6. TAB 3: 실전 성과 백테스트 ── */
+function renderBacktest() {
+  const bt = DASH.backtest || {};
+  $('btKpiGrid').innerHTML = `
+    <div class="kpi-card"><div class="kpi-label">백테스트 대상 (긍정 추천)</div><div class="kpi-val">${bt.priced_picks || 0}종목</div></div>
+    <div class="kpi-card"><div class="kpi-label">적중률 (승률)</div><div class="kpi-val up">${bt.win_rate !== null && bt.win_rate !== undefined ? bt.win_rate + '%' : '-'}</div></div>
+    <div class="kpi-card"><div class="kpi-label">평균 수익률 (추천일 종가)</div><div class="kpi-val ${pctClass(bt.avg_return_pct)}">${fmtPct(bt.avg_return_pct)}</div></div>
+    <div class="kpi-card"><div class="kpi-label">익일 시가 진입 평균</div><div class="kpi-val ${pctClass(bt.avg_next_open_return_pct)}">${fmtPct(bt.avg_next_open_return_pct)}</div></div>
+    <div class="kpi-card"><div class="kpi-label">평균 최고 수익률 (Max)</div><div class="kpi-val up">${fmtPct(bt.avg_max_gain_pct)}</div></div>
+    <div class="kpi-card"><div class="kpi-label">평균 최대 낙폭 (MDD)</div><div class="kpi-val down">${fmtPct(bt.avg_mdd_pct)}</div></div>
+    <div class="kpi-card"><div class="kpi-label">5일 / 10일 / 20일 평균</div><div style="font-size:13px;font-weight:700;margin-top:6px;">${fmtPct(bt.avg_5d)} / ${fmtPct(bt.avg_10d)} / ${fmtPct(bt.avg_20d)}</div></div>
+  `;
+
+  $('btSectorStats').innerHTML = (bt.sector_stats || []).map((s) => `
+    <div class="kpi-card">
+      <div class="kpi-label">${esc(s.sector)} (${s.count}종목)</div>
+      <div style="font-size:16px;font-weight:800;margin-top:3px;" class="${pctClass(s.avg_return_pct)}">${fmtPct(s.avg_return_pct)}</div>
+      <div style="font-size:11.5px;color:var(--text-muted);">승률 ${s.win_rate}%</div>
+    </div>
+  `).join('');
+
+  $('btTbody').innerHTML = (bt.items || []).map((x) => `
+    <tr onclick="openStockDrawer('${esc(x.name)}')">
+      <td><strong>${esc(x.name)}</strong> <span style="font-size:11px;color:var(--text-muted);">${esc(x.ticker)}</span></td>
+      <td>${esc(x.sector)}</td>
+      <td>${esc(x.entry_date)}</td>
+      <td>${fmtNum(x.entry_close)}원</td>
+      <td>${fmtNum(x.current_price)}원</td>
+      <td class="${pctClass(x.close_return_pct)}">${fmtPct(x.close_return_pct)}</td>
+      <td class="${pctClass(x.next_open_return_pct)}">${fmtPct(x.next_open_return_pct)}</td>
+      <td class="up">${fmtPct(x.max_gain_pct)}</td>
+      <td class="down">${fmtPct(x.mdd_pct)}</td>
+      <td>${x.days_elapsed}거래일</td>
+    </tr>
+  `).join('');
+}
+
+/* ── 7. TAB 4: 내 포트폴리오 ── */
+window.cyclePortfolio = async function(name, ticker) {
+  const key = ticker || name;
+  const items = { ...(PORTFOLIO.items || {}) };
+  const cur = items[key];
+  if (!cur) {
+    items[key] = { name, ticker, status: 'watch', avg_price: 0, qty: 0, memo: '' };
+    toast(`⭐ ${name} 관심 종목 등록`);
+  } else if (cur.status === 'watch') {
+    items[key] = { ...cur, status: 'holding' };
+    toast(`💼 ${name} 보유 종목 전환`);
+  } else {
+    delete items[key];
+    toast(`${name} 포트폴리오에서 제거`);
+  }
+  await persistPortfolio(items);
+};
+
+async function persistPortfolio(items) {
+  const res = await apiPost('/api/portfolio', { items });
+  if (res.ok) {
+    PORTFOLIO = res.portfolio;
+    DASH.portfolio = PORTFOLIO;
+    DASH.portfolio_alerts = res.portfolio_alerts || [];
+    renderAlertBanner();
+    renderStocksTable();
+    renderPortfolio();
+  }
+}
+
+function renderPortfolio() {
+  const items = Object.entries(PORTFOLIO.items || {});
+  const byTicker = new Map((DASH.stocks || []).map((s) => [s.ticker, s]));
+  const byName = new Map((DASH.stocks || []).map((s) => [s.name, s]));
+
+  if (!items.length) {
+    $('pfTbody').innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:24px;">등록된 보유/관심 종목이 없습니다. 종목 추종 보드에서 ☆ 아이콘을 눌러 추가해 보세요.</td></tr>';
+    return;
+  }
+
+  $('pfTbody').innerHTML = items.map(([key, it]) => {
+    const kdh = byTicker.get(it.ticker) || byName.get(it.name);
+    const curP = kdh?.price || 0;
+    const avgP = Number(it.avg_price || 0);
+    const qty = Number(it.qty || 0);
+    let pnlHtml = '-';
+    if (curP > 0 && avgP > 0) {
+      const pct = ((curP / avgP) - 1) * 100;
+      const diff = (curP - avgP) * qty;
+      pnlHtml = `<span class="${pctClass(pct)}">${fmtPct(pct)}</span>` + (qty > 0 ? `<div style="font-size:11px;" class="${pctClass(diff)}">${diff > 0 ? '+' : ''}${fmtNum(diff)}원</div>` : '');
+    }
+    if (it.status === 'holding' && qty >= 3) {
+      const q1 = Math.floor(qty / 3);
+      const q2 = Math.floor(qty / 3);
+      const q3 = qty - q1 - q2;
+      pnlHtml += `<div class="split-guide">📐 <strong>1/3 분할매도</strong>: 1차 ${q1}주 · 2차 ${q2}주 · 잔여 ${q3}주 추세추종</div>`;
+    }
+    const fl = kdh?.floor || {};
+    const gr = kdh?.guardrail || {};
+    const kdhTxt = kdh
+      ? `<div><span class="badge b-${esc(kdh.latest_action)}">${esc(kdh.action_label)}</span> ${fl.short_label && fl.short_label !== '-' ? `<span class="phil-pill phil-${esc(fl.severity || 'neutral')}">${esc(fl.short_label)}</span>` : ''} ${gr.badge ? `<span class="phil-pill phil-${esc(gr.severity || 'neutral')}">${esc(gr.badge)}</span>` : ''}</div><div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">${esc(kdh.entry_zone || kdh.latest_thesis || '').slice(0, 70)}</div>`
+      : '<span class="flat">최근 방송 미언급</span>';
+    return `
+      <tr data-pf-key="${esc(key)}">
+        <td>
+          <select class="pf-status" style="padding:4px;border-radius:6px;background:var(--bg);border:1px solid var(--border);">
+            <option value="watch" ${it.status === 'watch' ? 'selected' : ''}>⭐ 관심</option>
+            <option value="holding" ${it.status === 'holding' ? 'selected' : ''}>💼 보유</option>
+          </select>
+        </td>
+        <td onclick="openStockDrawer('${esc(it.name)}')"><strong>${esc(it.name)}</strong> <span style="font-size:11px;color:var(--text-muted);">${esc(it.ticker)}</span></td>
+        <td>${curP ? fmtNum(curP) + '원' : '-'}</td>
+        <td><input class="pf-avg" type="number" value="${avgP}" style="width:95px;padding:4px 6px;border-radius:6px;background:var(--bg);border:1px solid var(--border);" /></td>
+        <td><input class="pf-qty" type="number" value="${qty}" style="width:70px;padding:4px 6px;border-radius:6px;background:var(--bg);border:1px solid var(--border);" /></td>
+        <td>${pnlHtml}</td>
+        <td>${kdhTxt}</td>
+        <td><input class="pf-memo" type="text" value="${esc(it.memo || '')}" placeholder="매매 메모..." style="width:140px;padding:4px 6px;border-radius:6px;background:var(--bg);border:1px solid var(--border);" /></td>
+        <td><button class="btn btn-sm btn-danger" onclick="removePf('${esc(key)}')">삭제</button></td>
+      </tr>
+    `;
+  }).join('');
+}
+
+window.removePf = async function(key) {
+  const items = { ...(PORTFOLIO.items || {}) };
+  delete items[key];
+  await persistPortfolio(items);
+};
+
+/* ── 7-B. 김동호 '사이클링 히트' 계좌 복구 플래너 ── */
+function renderCyclingHit() {
+  const box = $('cyclingResult');
+  if (!box) return;
+  const principal = Math.max(100, Number($('cyPrincipal')?.value || 10000));
+  const current = Math.max(100, Number($('cyCurrent')?.value || 5000));
+  const q1 = Number($('cyQ1')?.value || 0);
+  const q2 = Number($('cyQ2')?.value || 0);
+  const q3 = Number($('cyQ3')?.value || 0);
+  const q4 = Number($('cyQ4')?.value || 0);
+
+  localStorage.setItem('kdh_cycling', JSON.stringify({ principal, current, q1, q2, q3, q4 }));
+
+  const lossPct = ((current / principal) - 1) * 100;
+  const keep70 = Math.round(current * 0.7);
+  const cash30 = Math.round(current * 0.3);
+  const perSlot10 = Math.round(current * 0.1);
+  const sumPct = q1 + q2 + q3 + q4;
+  // 10% 비중(1슬롯 기준) 연간 누적 수익률(단순 합산 릴레이 공식: 김동호 바이블 4장)
+  const relayProfit = Math.round(perSlot10 * (sumPct / 100));
+  // 3개 슬롯 평균으로 계산 시 vs 1슬롯 릴레이 비교
+  const finalBalance = current + relayProfit;
+  const finalVsPrincipal = ((finalBalance / principal) - 1) * 100;
+
+  box.innerHTML = `
+    <div class="cycling-box">
+      <div class="c-label">현재 계좌 상태</div>
+      <div class="c-val ${pctClass(lossPct)}">${fmtPct(lossPct)}</div>
+      <div class="c-sub">원금 ${fmtNum(principal)}만 → 현재 ${fmtNum(current)}만</div>
+    </div>
+    <div class="cycling-box">
+      <div class="c-label">1단계: 70% 유지 / 30% 현금화</div>
+      <div class="c-val" style="color:var(--primary);">${fmtNum(cash30)}만 원 현금화</div>
+      <div class="c-sub">기존 보유 ${fmtNum(keep70)}만 유지 · 30%만 골고루 확보</div>
+    </div>
+    <div class="cycling-box">
+      <div class="c-label">2단계: 10% 비중 × 3개 주도주</div>
+      <div class="c-val">${fmtNum(perSlot10)}만 원 / 종목</div>
+      <div class="c-sub">봄나물 주도주 3종목 분산 (총 ${fmtNum(perSlot10 * 3)}만)</div>
+    </div>
+    <div class="cycling-box" style="border-color:${finalBalance >= principal ? 'rgba(16,185,129,0.5)' : 'var(--border)'};background:${finalBalance >= principal ? 'var(--green-soft)' : 'var(--bg)'};">
+      <div class="c-label">3단계: 분기 릴레이 누적 (${fmtNum(sumPct)}%)</div>
+      <div class="c-val ${pctClass(finalVsPrincipal)}">${fmtNum(finalBalance)}만 원 (${fmtPct(finalVsPrincipal)})</div>
+      <div class="c-sub">릴레이 수익 +${fmtNum(relayProfit)}만 · ${finalBalance >= principal ? '🎉 원금 완전 복구 달성!' : `복구까지 ${fmtNum(principal - finalBalance)}만 남음`}</div>
+    </div>
+  `;
+}
+
+/* ── 8. 개별 종목 심층 분석 모달 (4대 신호등 · 캔들 · 006 DB · 1장 브리핑 · 포카라 인앱 QR) ── */
+window.openStockAnalysis = async function(ticker, name) {
+  CURRENT_ANALYSIS = { ticker, name };
+  $('anTitle').textContent = `${name} (${ticker})`;
+  $('anSub').textContent = '심층 데이터 조회 중...';
+  $('anBody').innerHTML = '<div style="padding:30px;text-align:center;color:var(--text-muted);">네이버 시세 · 캔들 · 4대 신호등 · 006 DB를 불러오는 중...</div>';
+  openModal('analysisModalBackdrop');
+
+  let res;
+  try {
+    res = await apiGet(`/api/stock/analysis?ticker=${encodeURIComponent(ticker)}&name=${encodeURIComponent(name)}`);
+  } catch (e) {
+    $('anSub').textContent = '조회 오류';
+    $('anBody').innerHTML = `<div style="color:var(--up);padding:16px;">심층 분석 요청 실패: ${esc(e.message)}</div>`;
+    return;
+  }
+  if (!res || !res.ok) {
+    $('anSub').textContent = '조회 실패';
+    $('anBody').innerHTML = `<div style="color:var(--up);padding:16px;">분석 실패: ${esc(res?.error || '알 수 없는 오류')}</div>`;
+    return;
+  }
+  const intel = res.intel || {};
+  const q = intel.price || intel.quote || {};
+  const parseNum = (v) => {
+    if (v === null || v === undefined || v === '') return null;
+    const n = Number(String(v).replace(/,/g, ''));
+    return Number.isNaN(n) ? null : n;
+  };
+  const curP = parseNum(q.close_num ?? q.price ?? q.close ?? q.current_price) ?? res.kdh_stock?.price;
+  const chgPct = parseNum(q.ratio ?? q.change_pct ?? q.fluctuations_ratio) ?? res.kdh_stock?.change_pct;
+  const extraMeta = [
+    q.market_value ? `시총 ${q.market_value}` : '',
+    q.per ? `PER ${q.per}` : '',
+    q.pbr ? `PBR ${q.pbr}` : '',
+    q.foreign_ratio ? `외인 ${q.foreign_ratio}` : '',
+  ].filter(Boolean).join(' · ');
+  $('anSub').textContent = `${curP ? fmtNum(curP) + '원 (' + fmtPct(chgPct) + ')' : ''}${extraMeta ? ' · ' + extraMeta : ''}`;
+
+  const lights = (res.judgment?.signals || res.judgment?.lights || []).map((l) => `
+    <div class="light-card">
+      <div style="font-weight:700;font-size:12.5px;margin-bottom:4px;">
+        <span class="light-dot dot-${esc(l.light || 'gray')}"></span>${esc(l.label)}
+      </div>
+      <div style="font-weight:700;font-size:12px;">${esc(l.status)}</div>
+      <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">${esc(l.detail || '')}</div>
+    </div>
+  `).join('');
+
+  const candleSvg = renderCandleSvg(res.candles?.candles || res.candles?.bars || []);
+  const newsHtml = (intel.news || []).slice(0, 6).map((n) => `
+    <div style="padding:5px 0;border-bottom:1px solid var(--border);font-size:12px;">
+      <a href="${esc(n.url || '#')}" target="_blank">${esc(n.title)}</a>
+      <span style="color:var(--text-muted);font-size:11px;margin-left:6px;">${esc((n.datetime || '').slice(0, 10))}</span>
+    </div>
+  `).join('') || '<div class="flat">뉴스 없음</div>';
+
+  const db = res.taerin_db || {};
+  const mybox = db.mybox || {};
+  const myboxCnt = (mybox.upgrades?.length || 0) + (mybox.reports?.length || 0);
+  const briefHtml = renderBriefCard(res.cached_brief);
+  const dbIntelHtml = renderTaerinDbIntel(db, intel);
+
+  $('anBody').innerHTML = `
+    <div class="lights-grid">${lights}</div>
+    <div class="card" style="margin-bottom:12px;">
+      <div class="card-head">
+        <div class="card-title">📈 캔들 차트</div>
+        <div style="display:flex;gap:5px;">
+          <button class="btn btn-sm btn-primary" id="btnCandleDay" onclick="reloadCandles('${esc(ticker)}','day')">일봉</button>
+          <button class="btn btn-sm" id="btnCandleWeek" onclick="reloadCandles('${esc(ticker)}','week')">주봉</button>
+        </div>
+      </div>
+      <div id="anCandleBox">${candleSvg}</div>
+    </div>
+
+    <div class="card" style="margin-bottom:12px;">
+      <div class="card-head">
+        <div class="card-title">🧠 Gemini 1장 브리핑 & 006 DB 인텔 (리포트/상향 ${myboxCnt}건)</div>
+        <button class="btn btn-sm btn-primary" id="btnGenBrief" onclick="generateBrief('${esc(ticker)}','${esc(name)}',true)">✨ 1장 브리핑 생성</button>
+      </div>
+      <div id="anBriefBox">${briefHtml}</div>
+      ${dbIntelHtml}
+    </div>
+
+    <div class="card" style="margin-bottom:12px;">
+      <div class="card-head">
+        <div class="card-title">
+          🔐 네이버 프리미엄(포카라) 리서치
+          ${NAVER_SESSION.logged_in ? '<span class="badge b-buy" style="margin-left:6px;">✅ 세션 연결됨</span>' : '<span class="badge b-watch" style="margin-left:6px;">로그인 필요</span>'}
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <button class="btn btn-sm ${NAVER_SESSION.logged_in ? 'btn-primary' : ''}" id="btnFetchPokara" onclick="fetchPokara('${esc(name)}','${esc(res.kdh_stock?.sector || '')}',false)">🔎 포카라 검색</button>
+          ${NAVER_SESSION.logged_in
+            ? ''
+            : `<button class="btn btn-sm btn-naver-out" onclick="startQrLogin(() => fetchPokara('${esc(name)}','${esc(res.kdh_stock?.sector || '')}',true))">📱 인앱 QR 로그인</button>`}
+        </div>
+      </div>
+      <div id="anPokaraBox" style="font-size:12.5px;color:var(--text-muted);">${NAVER_SESSION.logged_in
+        ? '상단에서 로그인된 네이버 세션을 그대로 사용합니다. <strong>포카라 검색</strong> 버튼만 누르면 바로 조회됩니다.'
+        : '상단 <strong>🔐 네이버 QR 로그인</strong>으로 1회만 로그인하면 앱 내 모든 종목에서 재로그인 없이 포카라를 조회할 수 있습니다.'}</div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><div class="card-title">📰 최신 종목 뉴스</div></div>
+      ${newsHtml}
+    </div>
+  `;
+};
+
+function renderTaerinDbIntel(db, intel) {
+  const parts = [];
+  const deal = intel?.deal_summary || {};
+  const sup = db?.supply || null;
+  const pills = [];
+  if (deal.days > 0) {
+    pills.push(`5일 외인 ${deal.foreign_5d_eok > 0 ? '+' : ''}${deal.foreign_5d_eok}억 · 기관 ${deal.inst_5d_eok > 0 ? '+' : ''}${deal.inst_5d_eok}억`);
+  }
+  if (sup && sup.osc_pct !== null && sup.osc_pct !== undefined) {
+    pills.push(`006 수급 오실레이터 ${Number(sup.osc_pct).toFixed(0)}% (${esc(sup.osc_zone || '-')})`);
+  }
+  if (sup && sup.rs_avg !== null && sup.rs_avg !== undefined) {
+    pills.push(`RS 평균 ${Number(sup.rs_avg).toFixed(1)}`);
+  }
+  if (db?.mybox?.backlog) {
+    const bl = db.mybox.backlog;
+    pills.push(`수주잔고 ${esc(bl.latest_quarter || '')} ${esc(bl.latest_val)}${esc(bl.unit || '')}${bl.is_ath ? ' 🏆신고가' : ''}`);
+  }
+  if (db?.mybox?.accel) {
+    pills.push(`가속모멘텀 #${esc(db.mybox.accel.rank_no)}`);
+  }
+  if (pills.length) {
+    parts.push(`<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">${pills.map((p) => `<span class="regime-pill" style="font-size:11px;">${p}</span>`).join('')}</div>`);
+  }
+  const upgrades = db?.mybox?.upgrades || [];
+  if (upgrades.length) {
+    parts.push(`
+      <div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--border);font-size:12px;">
+        <div style="font-weight:700;margin-bottom:4px;">📌 MYBOX 영익·목표가 상향 (${upgrades.length}건)</div>
+        ${upgrades.slice(0, 3).map((u) => `
+          <div style="margin-bottom:3px;color:var(--text-muted);">
+            <strong style="color:var(--text);">${esc(u.report_date)} ${esc(u.broker)}</strong> · 영익 ${esc(u.op_action || '-')} · 목표가 ${esc(u.tp_new || '-')} — ${esc((u.reason || '').slice(0, 90))}
+          </div>
+        `).join('')}
+      </div>
+    `);
+  }
+  const naverReps = intel?.reports || [];
+  if (naverReps.length) {
+    parts.push(`
+      <div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--border);font-size:12px;">
+        <div style="font-weight:700;margin-bottom:4px;">📑 최신 증권사 리포트 (${naverReps.length}건)</div>
+        ${naverReps.slice(0, 3).map((r) => `
+          <div style="margin-bottom:3px;">
+            <a href="${esc(r.url || '#')}" target="_blank">${esc(r.title)}</a>
+            <span style="color:var(--text-muted);font-size:11px;margin-left:6px;">${esc(r.broker)} · ${esc(r.date)}</span>
+          </div>
+        `).join('')}
+      </div>
+    `);
+  }
+  return parts.join('');
+}
+
+function renderCandleSvg(raw) {
+  let bars = [];
+  if (Array.isArray(raw)) {
+    bars = raw;
+  } else if (raw && Array.isArray(raw.dates)) {
+    bars = raw.dates.map((d, i) => ({
+      date: d,
+      open: raw.open?.[i],
+      high: raw.high?.[i],
+      low: raw.low?.[i],
+      close: raw.close?.[i],
+      ma20: raw.ma20?.[i],
+    }));
+  }
+  if (!bars.length) return '<div style="padding:20px;text-align:center;color:var(--text-muted);">차트 데이터 없음</div>';
+  const slice = bars.slice(-55);
+  const w = 820, h = 195, pad = 16;
+  const highs = slice.map((b) => Number(b.high || b.close));
+  const lows = slice.map((b) => Number(b.low || b.close));
+  const maxP = Math.max(...highs), minP = Math.min(...lows);
+  const span = maxP - minP || 1;
+  const step = (w - pad * 2) / slice.length;
+  const yOf = (p) => h - pad - ((p - minP) / span) * (h - pad * 2);
+
+  const shapes = slice.map((b, i) => {
+    const x = pad + i * step + step / 2;
+    const o = Number(b.open || b.close), c = Number(b.close), hi = Number(b.high || c), lo = Number(b.low || c);
+    const col = c >= o ? '#ef4444' : '#3b82f6';
+    const top = yOf(Math.max(o, c)), bot = yOf(Math.min(o, c));
+    const bh = Math.max(1.5, bot - top);
+    const bw = Math.max(2, step * 0.62);
+    return `<line x1="${x.toFixed(1)}" y1="${yOf(hi).toFixed(1)}" x2="${x.toFixed(1)}" y2="${yOf(lo).toFixed(1)}" stroke="${col}" stroke-width="1.2"/>
+            <rect x="${(x - bw / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" fill="${col}"/>`;
+  }).join('');
+
+  const maPts = slice
+    .map((b, i) => b.ma20 ? `${(pad + i * step + step / 2).toFixed(1)},${yOf(Number(b.ma20)).toFixed(1)}` : null)
+    .filter(Boolean).join(' ');
+
+  return `<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:195px;background:var(--bg);border-radius:8px;">
+    ${shapes}
+    ${maPts ? `<polyline fill="none" stroke="#f59e0b" stroke-width="1.5" points="${maPts}"/>` : ''}
+    <text x="${pad}" y="13" fill="#94a3b8" font-size="10">고가 ${fmtNum(maxP)}</text>
+    <text x="${pad}" y="${h - 4}" fill="#94a3b8" font-size="10">저가 ${fmtNum(minP)} · 노란선: 20일선</text>
+  </svg>`;
+}
+
+window.reloadCandles = async function(ticker, tf) {
+  const btnDay = $('btnCandleDay');
+  const btnWeek = $('btnCandleWeek');
+  if (btnDay) btnDay.className = `btn btn-sm ${tf === 'day' ? 'btn-primary' : ''}`;
+  if (btnWeek) btnWeek.className = `btn btn-sm ${tf === 'week' ? 'btn-primary' : ''}`;
+  $('anCandleBox').innerHTML = '<div style="padding:20px;text-align:center;color:var(--text-muted);">차트 불러오는 중...</div>';
+  try {
+    const res = await apiGet(`/api/stock/candles?ticker=${encodeURIComponent(ticker)}&timeframe=${tf}`);
+    $('anCandleBox').innerHTML = renderCandleSvg(res.candles?.candles || res.candles?.bars || []);
+  } catch (e) {
+    $('anCandleBox').innerHTML = `<div style="padding:20px;text-align:center;color:var(--up);">차트 조회 오류: ${esc(e.message)}</div>`;
+  }
+};
+
+function renderBriefCard(b) {
+  if (!b || b.ok === false || !(b.markdown || b.catalyst || b.numbers)) {
+    return '<div style="color:var(--text-muted);font-size:12px;">우측 버튼을 눌러 Gemini 1장 브리핑을 생성하세요.</div>';
+  }
+  if (b.markdown) return mdToHtml(b.markdown);
+  const engineLabel = b.source_engine === 'quant_summary' ? '정량 요약 엔진 (Gemini 키 미설정 폴백)' : (b.source_engine || 'Gemini');
+  return `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12.5px;">
+      <div style="padding:8px 10px;border-radius:8px;background:var(--bg);border:1px solid var(--border);">
+        <div style="font-size:11px;font-weight:700;color:var(--primary);margin-bottom:3px;">🔥 핵심 재료 (Catalyst)</div>
+        <div>${esc(b.catalyst || '-')}</div>
+      </div>
+      <div style="padding:8px 10px;border-radius:8px;background:var(--bg);border:1px solid var(--border);">
+        <div style="font-size:11px;font-weight:700;color:var(--green);margin-bottom:3px;">📈 연속성 (Continuity)</div>
+        <div>${esc(b.continuity || '-')}</div>
+      </div>
+      <div style="padding:8px 10px;border-radius:8px;background:var(--bg);border:1px solid var(--border);">
+        <div style="font-size:11px;font-weight:700;color:var(--purple);margin-bottom:3px;">📊 핵심 숫자 (Numbers)</div>
+        <div>${esc(b.numbers || '-')}</div>
+      </div>
+      <div style="padding:8px 10px;border-radius:8px;background:var(--bg);border:1px solid var(--border);">
+        <div style="font-size:11px;font-weight:700;color:var(--up);margin-bottom:3px;">⚠️ 리스크 (Risks)</div>
+        <div>${esc(b.risks || '-')}</div>
+      </div>
+    </div>
+    <div style="font-size:11px;color:var(--text-muted);margin-top:6px;">생성일: ${esc(b.brief_date || '')} · 엔진: ${esc(engineLabel)}${b.cached ? ' (캐시)' : ''}</div>
+  `;
+}
+
+window.generateBrief = async function(ticker, name, force) {
+  const btn = $('btnGenBrief');
+  if (btn) { btn.disabled = true; btn.textContent = '생성 중...'; }
+  try {
+    const res = await apiPost('/api/stock/brief', { ticker, name, force });
+    if (res && res.ok !== false && (res.markdown || res.catalyst || res.numbers)) {
+      $('anBriefBox').innerHTML = renderBriefCard(res);
+    } else {
+      $('anBriefBox').innerHTML = `<div style="color:var(--up);">${esc(res?.error || '생성 실패')}</div>`;
+    }
+  } catch (e) {
+    $('anBriefBox').innerHTML = `<div style="color:var(--up);">요청 오류: ${esc(e.message)}</div>`;
+  }
+  if (btn) { btn.disabled = false; btn.textContent = '✨ 1장 브리핑 생성'; }
+};
+
+/* ── 포카라 검색 + 인앱 QR 코드 로그인 (규칙 준수: 데스크톱 팝업 금지, 인앱 QR 전용) ── */
+window.fetchPokara = async function(name, sector, force) {
+  const btn = $('btnFetchPokara');
+  if (btn) { btn.disabled = true; btn.textContent = '🔎 조회 중...'; }
+  $('anPokaraBox').innerHTML = '<div style="color:var(--text-muted);">포카라 프리미엄 채널에서 리서치를 조회하는 중... (최초 조회 시 약 5~10초 소요)</div>';
+  let res;
+  try {
+    res = await apiGet(`/api/stock/pokara?name=${encodeURIComponent(name)}&sector=${encodeURIComponent(sector)}&force=${force ? 1 : 0}`);
+  } catch (e) {
+    $('anPokaraBox').innerHTML = `<div style="color:var(--up);">포카라 조회 요청 오류: ${esc(e.message)}</div>`;
+    if (btn) { btn.disabled = false; btn.textContent = '🔎 포카라 검색'; }
+    return;
+  }
+  if (btn) { btn.disabled = false; btn.textContent = '🔎 포카라 검색'; }
+
+  if (!res || res.ok === false) {
+    $('anPokaraBox').innerHTML = `<div style="color:var(--up);">포카라 조회 실패: ${esc(res?.error || '응답 없음')}</div>`;
+    return;
+  }
+  if (res.needs_login || res.status === 'login_required') {
+    $('anPokaraBox').innerHTML = `<div style="color:var(--yellow);">네이버 세션 로그인이 필요합니다. <strong>📱 인앱 QR 로그인</strong> 버튼을 눌러 로그인해 주세요.</div>`;
+    startQrLogin(() => fetchPokara(name, sector, true));
+    return;
+  }
+  const items = res.articles || res.items || [];
+  const paywallNotice = (res.paywalled && !res.logged_in)
+    ? `<div style="font-size:12px;color:var(--yellow);background:var(--yellow-soft);padding:7px 10px;border-radius:8px;margin-bottom:8px;">🔐 미로그인 상태(유료 본문 잠금)입니다. 우측 <strong>📱 인앱 QR 로그인</strong> 완료 시 전체 본문 요약이 자동 갱신됩니다.</div>`
+    : (res.logged_in ? `<div style="font-size:11.5px;color:var(--green);margin-bottom:6px;">✅ 네이버 프리미엄 세션 연결됨 · 검색어: ${esc(res.matched_query || name)}</div>` : '');
+
+  let featuredHtml = '';
+  const feat = res.featured;
+  if (feat && feat.summary && (feat.summary.lead || (feat.summary.highlights || []).length)) {
+    const sm = feat.summary;
+    featuredHtml = `
+      <div style="padding:10px 12px;border-radius:8px;background:var(--bg);border:1px solid var(--border);margin-bottom:8px;">
+        <div style="font-weight:700;margin-bottom:4px;">
+          <a href="${esc(feat.url || '#')}" target="_blank">📄 ${esc(feat.title)}</a>
+          ${feat.date ? `<span style="font-size:11px;color:var(--text-muted);margin-left:6px;">${esc(feat.date)}</span>` : ''}
+        </div>
+        ${sm.lead ? `<div style="font-size:12px;color:var(--text);margin-bottom:6px;">${esc(sm.lead)}</div>` : ''}
+        ${(sm.highlights || []).length ? `<ul style="margin:4px 0 0 16px;padding:0;font-size:12px;">${sm.highlights.slice(0, 4).map((h) => `<li style="margin-bottom:3px;">${esc(h)}</li>`).join('')}</ul>` : ''}
+      </div>
+    `;
+  }
+
+  if (!items.length) {
+    const linkHtml = res.search_url ? ` <a href="${esc(res.search_url)}" target="_blank">포카라에서 직접 검색 ↗</a>` : '';
+    $('anPokaraBox').innerHTML = `${paywallNotice}<div>${esc(res.summary || res.message || `'${res.matched_query || name}' 관련 포카라 글이 없습니다.`)}${linkHtml}</div>`;
+    return;
+  }
+  $('anPokaraBox').innerHTML = paywallNotice + featuredHtml + items.slice(0, 6).map((it) => `
+    <div style="padding:6px 0;border-bottom:1px solid var(--border);">
+      <a href="${esc(it.href || it.url || '#')}" target="_blank" style="font-weight:700;">${esc(it.title)}</a>
+      <div style="font-size:11.5px;color:var(--text-muted);">${esc(it.date || '')}${it.date && (it.snippet || it.summary) ? ' · ' : ''}${esc((it.snippet || it.summary || '').slice(0, 140))}</div>
+    </div>
+  `).join('');
+};
+
+window.startQrLogin = async function(onSuccess) {
+  QR_CALLBACK = onSuccess || null;
+  openModal('qrModalBackdrop');
+  $('qrBody').innerHTML = '<div style="padding:24px;">헤드리스 Playwright로 네이버 QR 코드를 생성하는 중... (약 3~5초)</div>';
+  try {
+    await apiPost('/api/pokara/qr/start');
+  } catch (e) {
+    $('qrBody').innerHTML = `<div style="color:var(--up);padding:16px;">QR 세션 시작 실패: ${esc(e.message)}</div>`;
+    return;
+  }
+  clearInterval(QR_POLL_TIMER);
+  QR_POLL_TIMER = setInterval(pollQrStatus, 1800);
+  pollQrStatus();
+};
+
+async function pollQrStatus() {
+  try {
+    const st = await apiGet('/api/pokara/qr/status');
+    const state = st.state || st.status || '';
+    const qrB64 = st.qr_b64 || st.qr_image_b64 || '';
+    const confirmNum = st.confirm_num || st.confirm_number || '';
+
+    if (state === 'logged_in' || state === 'success') {
+      clearInterval(QR_POLL_TIMER);
+      closeModal('qrModalBackdrop');
+      NAVER_SESSION = { logged_in: true, updated_at: '방금 전', message: '네이버 세션 유지 중' };
+      updateTopNaverButton();
+      refreshNaverSessionStatus();
+      toast('✅ 네이버 QR 로그인 완료! 앱 전체에 세션이 공유됩니다.');
+      if (QR_CALLBACK) { const cb = QR_CALLBACK; QR_CALLBACK = null; cb(); }
+      return;
+    }
+    if (state === 'error' || state === 'expired' || state === 'cancelled') {
+      clearInterval(QR_POLL_TIMER);
+      $('qrBody').innerHTML = `<div style="color:var(--up);margin-bottom:10px;">${esc(st.message || 'QR 세션이 만료되었습니다.')}</div>
+        <button class="btn btn-primary" onclick="startQrLogin(QR_CALLBACK)">🔄 QR 다시 만들기</button>`;
+      return;
+    }
+    if (qrB64) {
+      $('qrBody').innerHTML = `
+        <img src="data:image/png;base64,${qrB64}" alt="Naver QR" style="max-width:260px;border-radius:10px;border:1px solid var(--border);background:#fff;padding:6px;" />
+        ${confirmNum ? `<div style="margin-top:10px;font-size:18px;font-weight:800;color:var(--primary);">확인 숫자: ${esc(confirmNum)}</div>` : ''}
+        <div style="margin-top:6px;font-size:12.5px;color:var(--text-muted);">${esc(st.message || '네이버 앱으로 QR을 스캔하고 확인 숫자를 선택해 주세요.')}</div>
+      `;
+    } else {
+      $('qrBody').innerHTML = `<div style="padding:20px;color:var(--text-muted);">${esc(st.message || 'QR 코드 준비 중...')}</div>`;
+    }
+  } catch (e) {}
+}
+
+/* ── 9. 일간 브리핑 & 무손실 정밀 녹취록 모달 ── */
+window.openBriefing = async function(dateStr, mode = 'summary') {
+  CURRENT_BRIEF_DATE = dateStr;
+  $('briefingTitle').textContent = mode === 'lossless'
+    ? `📖 김동호 무손실 정밀 녹취록 (${dateStr})`
+    : `📰 김동호 일간 브리핑 (${dateStr})`;
+  $('briefingBody').innerHTML = '로딩 중...';
+  openModal('briefingModalBackdrop');
+  const res = await apiGet(`/api/briefing?date=${encodeURIComponent(dateStr)}&mode=${mode}`);
+  const tabs = $('briefingModeTabs');
+  if (res.has_lossless) {
+    tabs.style.display = 'inline-flex';
+    $('btnBriefSummary').className = `btn btn-sm ${mode === 'summary' ? 'btn-primary' : ''}`;
+    $('btnBriefLossless').className = `btn btn-sm ${mode === 'lossless' ? 'btn-primary' : ''}`;
+  } else {
+    tabs.style.display = 'none';
+  }
+  $('briefingBody').innerHTML = mdToHtml(res.markdown || '내용 없음');
+};
+
+/* ── 9-B. 30일 아카이브 & 녹취록앱 연동 모달 ── */
+async function openArchiveModal() {
+  openModal('archiveModalBackdrop');
+  $('archiveTbody').innerHTML = '<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-muted);">김동호 최근 30일 재생목록 조회 중 (yt-dlp)...</td></tr>';
+  const res = await apiGet('/api/archive-30d?limit=32');
+  if (!res.ok) {
+    $('archiveTbody').innerHTML = `<tr><td colspan="5" style="color:var(--up);padding:16px;">조회 실패: ${esc(res.error)}</td></tr>`;
+    return;
+  }
+  const app = res.transcript_app || {};
+  const badge = $('archiveAppBadge');
+  badge.className = `badge ${app.installed ? (app.server_alive ? 'b-accumulate' : 'b-hold') : 'b-avoid'}`;
+  badge.textContent = app.installed
+    ? (app.server_alive ? `● 녹취록앱 실행 중 (김동호 ${app.kdh_lecture_count}건)` : `녹취록앱 설치됨 (김동호 ${app.kdh_lecture_count}건)`)
+    : '녹취록앱 미설치';
+
+  ARCHIVE_VIDEOS = res.videos || [];
+  const statusBadge = {
+    lossless: '<span class="badge b-accumulate">📖 무손실 완료</span>',
+    cached: '<span class="badge b-hold">✅ 자막 완료</span>',
+    queued: '<span class="badge b-take_profit">⏳ 녹취록앱 대기</span>',
+    missing: '<span class="badge b-watch">미수집</span>',
+  };
+  $('archiveTbody').innerHTML = ARCHIVE_VIDEOS.map((v, idx) => `
+    <tr>
+      <td><input type="checkbox" class="arch-chk" data-idx="${idx}" ${v.archive_status === 'missing' ? '' : ''} /></td>
+      <td style="white-space:nowrap;">${esc(v.published || '-')}</td>
+      <td>${statusBadge[v.archive_status] || esc(v.archive_label)}</td>
+      <td>${esc(v.title)}</td>
+      <td><a href="${esc(v.url)}" target="_blank">영상 ↗</a></td>
+    </tr>
+  `).join('');
+}
+
+/* ── 10. 이벤트 바인딩 ── */
+function bindEvents() {
+  // 탭 전환
+  document.querySelectorAll('.tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+      document.querySelectorAll('.tab-pane').forEach((p) => p.classList.remove('active'));
+      btn.classList.add('active');
+      $('tab-' + btn.dataset.tab).classList.add('active');
+    });
+  });
+
+  // 상단 공용 네이버 인앱 QR 로그인 버튼
+  if ($('btnTopNaverLogin')) {
+    $('btnTopNaverLogin').addEventListener('click', () => {
+      if (NAVER_SESSION.logged_in) {
+        if (!confirm(`이미 네이버 세션이 연결되어 있습니다.\n(${NAVER_SESSION.message || '세션 유지 중'})\n\n세션을 새로 갱신(QR 재로그인)하시겠습니까?`)) {
+          return;
+        }
+      }
+      startQrLogin(() => {
+        refreshNaverSessionStatus();
+        if (CURRENT_ANALYSIS?.name && $('analysisModalBackdrop')?.classList.contains('open')) {
+          openStockAnalysis(CURRENT_ANALYSIS.ticker, CURRENT_ANALYSIS.name);
+        }
+      });
+    });
+  }
+
+  // 테마 토글 (화이트/다크)
+  $('btnToggleTheme').addEventListener('click', () => {
+    const next = document.body.classList.contains('light') ? 'dark' : 'light';
+    applyTheme(next);
+  });
+
+  // 브리핑 요약 <-> 무손실 정밀 녹취록 전환
+  $('btnBriefSummary').addEventListener('click', () => openBriefing(CURRENT_BRIEF_DATE, 'summary'));
+  $('btnBriefLossless').addEventListener('click', () => openBriefing(CURRENT_BRIEF_DATE, 'lossless'));
+
+  // 📚 김동호 투자철학 문서 보기
+  $('btnOpenPhilosophy').addEventListener('click', async () => {
+    openModal('philosophyModalBackdrop');
+    $('philosophyBody').innerHTML = '투자철학 바이블 불러오는 중...';
+    const res = await apiGet('/api/philosophy');
+    if (res.gdrive_doc_url) $('btnPhilGdriveDoc').href = res.gdrive_doc_url;
+    else if (res.gdrive_folder_url) $('btnPhilGdriveDoc').href = res.gdrive_folder_url;
+    $('philosophyBody').innerHTML = mdToHtml(res.markdown || '내용 없음');
+  });
+
+  // 30일 아카이브 & 녹취록앱 연동
+  $('btnOpenArchive').addEventListener('click', openArchiveModal);
+
+  // 📖 녹취록 보기 & 구글드라이브 보관함
+  $('btnOpenTranscriptViewer').addEventListener('click', () => openTranscriptViewer());
+  $('btnUploadAllGdrive').addEventListener('click', async () => {
+    const btn = $('btnUploadAllGdrive');
+    btn.disabled = true; btn.textContent = '☁️ 업로드 중...';
+    try {
+      const res = await apiPost('/api/transcripts/gdrive-upload', { all: true });
+      if (res.ok) {
+        TR_VIEWER_ITEMS = res.items || TR_VIEWER_ITEMS;
+        renderTrViewerList();
+        toast(`☁️ 김동호 녹취록 ${res.uploaded_count}건을 구글드라이브 '${res.folder_name}' 폴더에 보관했습니다!`);
+      } else {
+        toast('구글드라이브 업로드 실패: ' + (res.error || '오류'));
+      }
+    } catch (e) { toast('업로드 오류: ' + e.message); }
+    btn.disabled = false; btn.textContent = '☁️ 전체 구글드라이브 보관';
+  });
+  $('chkAllArchive').addEventListener('change', (e) => {
+    document.querySelectorAll('.arch-chk').forEach((c) => { c.checked = e.target.checked; });
+  });
+  $('btnSelectMissing').addEventListener('click', () => {
+    document.querySelectorAll('.arch-chk').forEach((c) => {
+      const v = ARCHIVE_VIDEOS[Number(c.dataset.idx)];
+      c.checked = v && v.archive_status === 'missing';
+    });
+  });
+  $('btnImportLossless').addEventListener('click', async () => {
+    const btn = $('btnImportLossless');
+    btn.disabled = true; btn.textContent = '가져오는 중...';
+    const res = await apiPost('/api/transcript-app/import', { force: false });
+    btn.disabled = false; btn.textContent = '📥 녹취록앱 완성본 가져오기';
+    if (res.ok) {
+      if (res.dashboard) { DASH = { ...DASH, ...res.dashboard }; renderAll(); }
+      toast(`📥 무손실 강의록 ${res.imported?.length || 0}건 신규 반영 (스캔 ${res.scanned}건)`);
+      openArchiveModal();
+    } else {
+      toast('가져오기 실패: ' + (res.error || '오류'));
+    }
+  });
+  $('btnEnqueueSelected').addEventListener('click', async () => {
+    const selected = [];
+    document.querySelectorAll('.arch-chk:checked').forEach((c) => {
+      const v = ARCHIVE_VIDEOS[Number(c.dataset.idx)];
+      if (v) selected.push({ video_id: v.video_id, url: v.url, title: v.title });
+    });
+    if (!selected.length) { toast('녹취록앱에 보낼 영상을 먼저 체크해 주세요.'); return; }
+    const btn = $('btnEnqueueSelected');
+    btn.disabled = true; btn.textContent = '등록 중...';
+    const res = await apiPost('/api/transcript-app/enqueue', {
+      videos: selected,
+      capture_slides: $('optCaptureSlides').checked,
+      force_audio: $('optForceAudio').checked,
+      auto_run: $('optAutoRun').checked,
+    });
+    btn.disabled = false; btn.textContent = '🎙️ 선택 영상 → 녹취록앱 등록';
+    toast(res.ok ? `🎙️ ${res.message}` : `오류: ${res.error}`);
+    if (res.ok) openArchiveModal();
+  });
+  $('btnSync30Days').addEventListener('click', async () => {
+    const btn = $('btnSync30Days');
+    btn.disabled = true; btn.textContent = '⚡ 30일 수집 중...';
+    try {
+      const res = await apiPost('/api/sync-new', { days: 30 });
+      if (res.dashboard) { DASH = { ...DASH, ...res.dashboard }; renderAll(); }
+      toast(`30일 수집 완료: 신규 ${res.added?.length || 0}건, 오류 ${res.errors?.length || 0}건`);
+      openArchiveModal();
+    } catch (e) { toast('30일 수집 오류: ' + e.message); }
+    btn.disabled = false; btn.textContent = '⚡ 미수집 빠른 자막 수집 (30일)';
+  });
+
+  // 매크로 접기/펼치기
+  $('btnToggleMacro').addEventListener('click', () => {
+    const body = $('macroBody');
+    const hidden = body.style.display === 'none';
+    body.style.display = hidden ? '' : 'none';
+    $('btnToggleMacro').textContent = hidden ? '접기' : '펼치기';
+  });
+
+  // 캘린더 이동
+  $('calPrev').addEventListener('click', () => { CAL_MONTH--; if (CAL_MONTH < 1) { CAL_MONTH = 12; CAL_YEAR--; } renderCalendar(); });
+  $('calNext').addEventListener('click', () => { CAL_MONTH++; if (CAL_MONTH > 12) { CAL_MONTH = 1; CAL_YEAR++; } renderCalendar(); });
+
+  // 종목 필터
+  $('stockSearch').addEventListener('input', renderStocksTable);
+  $('sectorFilter').addEventListener('change', renderStocksTable);
+  $('actionFilter').addEventListener('change', renderStocksTable);
+
+  // 드로어 및 심층분석 모달 배경 클릭 닫기
+  $('btnCloseDrawer').addEventListener('click', () => $('stockDrawerBackdrop').classList.remove('open'));
+  $('stockDrawerBackdrop').addEventListener('click', (e) => { if (e.target.id === 'stockDrawerBackdrop') $('stockDrawerBackdrop').classList.remove('open'); });
+  $('analysisModalBackdrop').addEventListener('click', (e) => { if (e.target.id === 'analysisModalBackdrop') closeModal('analysisModalBackdrop'); });
+
+  // QR 닫기
+  $('btnCloseQr').addEventListener('click', async () => {
+    clearInterval(QR_POLL_TIMER);
+    await apiPost('/api/pokara/qr/cancel');
+    closeModal('qrModalBackdrop');
+  });
+
+  // 전종목 글로벌 검색
+  let searchTimer = null;
+  $('globalSearchInput').addEventListener('input', (e) => {
+    const q = e.target.value.trim();
+    const dd = $('globalSearchDropdown');
+    clearTimeout(searchTimer);
+    if (!q) { dd.classList.remove('open'); return; }
+    searchTimer = setTimeout(async () => {
+      const res = await apiGet(`/api/stock/search?q=${encodeURIComponent(q)}`);
+      const list = res.results || [];
+      if (!list.length) { dd.classList.remove('open'); return; }
+      dd.innerHTML = list.map((x) => `
+        <div class="search-item" onclick="selectGlobalSearch('${esc(x.ticker)}','${esc(x.name)}')">
+          <strong>${esc(x.name)}</strong>
+          <span style="font-size:11.5px;color:var(--text-muted);">${esc(x.ticker)} · ${esc(x.market || '')}</span>
+        </div>
+      `).join('');
+      dd.classList.add('open');
+    }, 180);
+  });
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.global-search')) $('globalSearchDropdown').classList.remove('open');
+  });
+
+  // 신규 방송 동기화 (선택 버튼이 존재할 때만)
+  if ($('btnSyncNew')) $('btnSyncNew').addEventListener('click', async () => {
+    const btn = $('btnSyncNew');
+    btn.disabled = true; btn.textContent = '🔄 동기화 중...';
+    try {
+      const res = await apiPost('/api/sync-new', { days: 10 });
+      if (res.dashboard) { DASH = { ...DASH, ...res.dashboard }; renderAll(); }
+      toast(`동기화 완료: 신규 ${res.added?.length || 0}건, 오류 ${res.errors?.length || 0}건`);
+    } catch (e) { toast('동기화 오류: ' + e.message); }
+    btn.disabled = false; btn.textContent = '🔄 신규 방송 동기화';
+  });
+
+  // 시세·매크로 갱신
+  if ($('hideForbiddenFloor')) {
+    $('hideForbiddenFloor').addEventListener('change', renderStocksTable);
+  }
+  const savedCy = localStorage.getItem('kdh_cycling');
+  if (savedCy) {
+    try {
+      const c = JSON.parse(savedCy);
+      if ($('cyPrincipal') && c.principal) $('cyPrincipal').value = c.principal;
+      if ($('cyCurrent') && c.current) $('cyCurrent').value = c.current;
+      if ($('cyQ1') && c.q1 !== undefined) $('cyQ1').value = c.q1;
+      if ($('cyQ2') && c.q2 !== undefined) $('cyQ2').value = c.q2;
+      if ($('cyQ3') && c.q3 !== undefined) $('cyQ3').value = c.q3;
+      if ($('cyQ4') && c.q4 !== undefined) $('cyQ4').value = c.q4;
+    } catch (e) {}
+  }
+  ['cyPrincipal', 'cyCurrent', 'cyQ1', 'cyQ2', 'cyQ3', 'cyQ4'].forEach((id) => {
+    if ($(id)) $(id).addEventListener('input', renderCyclingHit);
+  });
+  if ($('btnCyclingPreset')) {
+    $('btnCyclingPreset').addEventListener('click', () => {
+      $('cyPrincipal').value = 10000;
+      $('cyCurrent').value = 5000;
+      $('cyQ1').value = 500;
+      $('cyQ2').value = 150;
+      $('cyQ3').value = 300;
+      $('cyQ4').value = 100;
+      renderCyclingHit();
+      toast('⚾ 김동호 바이블 예시(1억→5천, 4분기 릴레이 1,050%) 적용 완료!');
+    });
+  }
+
+  $('btnRefreshPrices').addEventListener('click', async () => {
+    const btn = $('btnRefreshPrices');
+    btn.disabled = true; btn.textContent = '💹 갱신 중...';
+    try {
+      const res = await apiPost('/api/refresh-prices');
+      if (res.dashboard) { DASH = { ...DASH, ...res.dashboard }; renderAll(); }
+      loadVirtualPortfolio();
+      toast(`시세 ${res.count || 0}종목 + 매크로 300/600일선 갱신 완료!`);
+    } catch (e) { toast('시세 갱신 오류: ' + e.message); }
+    btn.disabled = false; btn.textContent = '💹 시세·매크로 갱신';
+  });
+
+  if ($('btnPublishGithub')) {
+    $('btnPublishGithub').addEventListener('click', async () => {
+      const btn = $('btnPublishGithub');
+      btn.disabled = true;
+      btn.textContent = '🚀 배포 중...';
+      toast('GitHub Pages 모바일 웹 번들 생성 및 업로드 중... (약 10~20초 소요)', 8000);
+      try {
+        const res = await apiPost('/api/publish-github');
+        if (res && res.ok) {
+          const url = res.site_url || 'https://pcornchip-del.github.io/stock-selector/kdh/';
+          toast(`✅ 모바일 배포 완료! ${url} (1~2분 후 반영)`, 7000);
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(url).catch(() => {});
+          }
+        } else {
+          toast('❌ 배포 실패: ' + (res.error || JSON.stringify(res.errors || '')), 6000);
+        }
+      } catch (e) {
+        toast('❌ 배포 오류: ' + e.message, 6000);
+      }
+      btn.disabled = false;
+      btn.textContent = '🚀 모바일 배포';
+    });
+  }
+
+  // 모바일 정적 웹에서 카이로스 TXT 다운로드 버튼 클릭 시 클라이언트 생성
+  document.addEventListener('click', (ev) => {
+    if (!STATIC_MODE) return;
+    const a = ev.target.closest('a[href*="/api/kairos-txt"]');
+    if (!a || !VIRTUAL_PF) return;
+    ev.preventDefault();
+    const u = new URL(a.getAttribute('href'), location.href);
+    const scope = u.searchParams.get('scope') || 'all';
+    const lines = [];
+    if (scope === 'grouped') {
+      (VIRTUAL_PF.sectors || []).forEach((s) => {
+        lines.push(`[${s.sector}]`);
+        (s.stocks || []).forEach((st) => lines.push(st.ticker));
+      });
+    } else if (scope === 'all') {
+      const seen = new Set();
+      (VIRTUAL_PF.sectors || []).forEach((s) => (s.stocks || []).forEach((st) => {
+        if (!seen.has(st.ticker)) { seen.add(st.ticker); lines.push(st.ticker); }
+      }));
+    } else {
+      const sec = (VIRTUAL_PF.sectors || []).find((s) => s.slug === scope);
+      if (sec) (sec.stocks || []).forEach((st) => lines.push(st.ticker));
+    }
+    const blob = new Blob([lines.join('\r\n') + '\r\n'], { type: 'text/plain;charset=utf-8' });
+    const dlUrl = URL.createObjectURL(blob);
+    const tmp = document.createElement('a');
+    tmp.href = dlUrl;
+    tmp.download = `kairos_kdh_${scope}.txt`;
+    document.body.appendChild(tmp);
+    tmp.click();
+    tmp.remove();
+    URL.revokeObjectURL(dlUrl);
+    toast(`📥 카이로스 TXT (${scope}) 다운로드 완료!`);
+  });
+
+  // 포트폴리오 저장
+  $('btnSavePortfolio').addEventListener('click', async () => {
+    const items = { ...(PORTFOLIO.items || {}) };
+    document.querySelectorAll('#pfTbody tr[data-pf-key]').forEach((tr) => {
+      const key = tr.dataset.pfKey;
+      if (!items[key]) return;
+      items[key] = {
+        ...items[key],
+        status: tr.querySelector('.pf-status').value,
+        avg_price: Number(tr.querySelector('.pf-avg').value || 0),
+        qty: Number(tr.querySelector('.pf-qty').value || 0),
+        memo: tr.querySelector('.pf-memo').value.trim(),
+      };
+    });
+    await persistPortfolio(items);
+    toast('💾 포트폴리오 저장 및 경고 재계산 완료!');
+  });
+
+  // 당일 대장판독 & 고잉 텔레그램
+  $('btnVcLeader').addEventListener('click', async () => {
+    const names = [];
+    (VC_DATA.sectors || []).slice(0, 12).forEach((s) => {
+      (s.subsectors || s.children || []).slice(0, 4).forEach((sub) => {
+        (sub.stocks || []).slice(0, 6).forEach((st) => {
+          const nm = typeof st === 'string' ? st : st.name;
+          if (nm && !names.includes(nm)) names.push(nm);
+        });
+      });
+    });
+    toast('👑 당일 대장판독 시세 조회 중...');
+    const res = await apiGet(`/api/vc-quotes?names=${encodeURIComponent(names.slice(0, 55).join(','))}`);
+    VC_QUOTES = res.quotes || {};
+    renderValueChains();
+    toast('👑 당일 대장판독 갱신 완료!');
+  });
+
+  $('btnGoingTg').addEventListener('click', async () => {
+    const box = $('goingTgBox');
+    if (box.style.display !== 'none') { box.style.display = 'none'; return; }
+    box.style.display = 'block';
+    box.innerHTML = '고잉(@one_going) 텔레그램 조회 중...';
+    const res = await apiGet('/api/going-telegram');
+    const msgs = res.messages || [];
+    box.innerHTML = msgs.length ? msgs.map((m) => `
+      <div style="padding:5px 0;border-bottom:1px solid var(--border);font-size:12px;">
+        <span style="color:var(--text-muted);">${esc(m.date || '')}</span> ${esc(m.text || m.title || '')}
+      </div>
+    `).join('') : '<div class="flat">텔레그램 메시지를 불러오지 못했습니다.</div>';
+  });
+
+  // 자막 직접 입력
+  if ($('btnOpenTranscript')) $('btnOpenTranscript').addEventListener('click', () => {
+    $('trDate').value = new Date().toISOString().slice(0, 10);
+    openModal('transcriptModalBackdrop');
+  });
+  $('btnSubmitTranscript').addEventListener('click', async () => {
+    const btn = $('btnSubmitTranscript');
+    btn.disabled = true; btn.textContent = '분석 중...';
+    const res = await apiPost('/api/transcript/upload', {
+      date: $('trDate').value,
+      title: $('trTitle').value,
+      transcript: $('trContent').value,
+    });
+    btn.disabled = false; btn.textContent = '✨ 즉시 분석 & 반영';
+    if (res.ok) {
+      if (res.dashboard) { DASH = { ...DASH, ...res.dashboard }; renderAll(); }
+      closeModal('transcriptModalBackdrop');
+      $('trContent').value = '';
+      toast(`✅ ${res.date} 자막 분석 완료 (${res.engine}, ${res.stock_count}종목)`);
+    } else {
+      toast('오류: ' + (res.error || '분석 실패'));
+    }
+  });
+
+  // AI·수집 설정
+  $('btnOpenSettings').addEventListener('click', async () => {
+    openModal('settingsModalBackdrop');
+    const res = await apiGet('/api/settings/sync');
+    const st = res.settings || {};
+    $('settingsStatus').innerHTML = `
+      Gemini API: <strong>${st.gemini_configured ? '✅ 설정됨 (' + esc(st.gemini_api_key_masked) + ')' : '❌ 미설정 (로컬 규칙 폴백 사용 중)'}</strong><br/>
+      yt-dlp 설치: <strong>${st.ytdlp_installed ? '✅ 설치됨' : '❌ 미설치'}</strong>
+    `;
+    $('setGeminiModel').value = st.gemini_model || 'gemini-2.5-flash';
+    $('setCookiesBrowser').value = st.ytdlp_cookies_browser || '';
+  });
+  $('btnSaveSettings').addEventListener('click', async () => {
+    const res = await apiPost('/api/settings/sync', {
+      gemini_api_key: $('setGeminiKey').value || undefined,
+      gemini_model: $('setGeminiModel').value,
+      ytdlp_cookies_browser: $('setCookiesBrowser').value,
+    });
+    if (res.ok) {
+      $('setGeminiKey').value = '';
+      toast('💾 AI·수집 설정 저장 완료 (.env)');
+      closeModal('settingsModalBackdrop');
+    }
+  });
+  $('btnTestGemini').addEventListener('click', async () => {
+    toast('🔌 Gemini API 연결 테스트 중...');
+    const res = await apiPost('/api/settings/sync', { action: 'test' });
+    toast(res.ok ? `✅ ${res.message} (${res.engine})` : `❌ ${res.error}`);
+  });
+  $('btnUpgradeCaches').addEventListener('click', async () => {
+    toast('✨ 로컬 캐시를 Gemini 신스키마로 업그레이드 중...');
+    const res = await apiPost('/api/upgrade-caches');
+    if (res.dashboard) { DASH = { ...DASH, ...res.dashboard }; renderAll(); }
+    toast('✨ 캐시 업그레이드 완료!');
+  });
+
+  // 김동호 전용 AI 코치
+  $('btnOpenCoach').addEventListener('click', () => openModal('coachModalBackdrop'));
+  $('coachPresets').querySelectorAll('button').forEach((b) => {
+    b.addEventListener('click', () => { $('coachInput').value = b.dataset.q; sendCoach(); });
+  });
+  $('btnSendCoach').addEventListener('click', sendCoach);
+  $('coachInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendCoach(); });
+}
+
+window.selectGlobalSearch = function(ticker, name) {
+  $('globalSearchDropdown').classList.remove('open');
+  $('globalSearchInput').value = '';
+  openStockAnalysis(ticker, name);
+};
+
+async function sendCoach() {
+  const input = $('coachInput');
+  const q = input.value.trim();
+  if (!q) return;
+  input.value = '';
+  const log = $('coachLog');
+  log.innerHTML += `<div class="chat-msg user">${esc(q)}</div>`;
+  const thinking = document.createElement('div');
+  thinking.className = 'chat-msg bot';
+  thinking.textContent = '김동호 방송 데이터 분석 중...';
+  log.appendChild(thinking);
+  log.scrollTop = log.scrollHeight;
+
+  const res = await apiPost('/api/ask', { question: q });
+  thinking.innerHTML = res.ok
+    ? mdToHtml(res.answer) + `<div style="font-size:10.5px;color:var(--text-muted);margin-top:6px;">engine: ${esc(res.engine)}</div>`
+    : `<span style="color:var(--up);">${esc(res.error || '오류')}</span>`;
+  log.scrollTop = log.scrollHeight;
+}
+
+async function openTranscriptViewer(selectDate = '') {
+  openModal('trViewerModalBackdrop');
+  $('trViewerList').innerHTML = '<div style="color:var(--text-muted);font-size:12px;">목록 불러오는 중...</div>';
+  const res = await apiGet('/api/transcripts/list');
+  if (!res.ok) {
+    $('trViewerList').innerHTML = `<div style="color:var(--up);">불러오기 실패</div>`;
+    return;
+  }
+  const gd = res.gdrive || {};
+  $('gdStatusBadge').textContent = gd.connected ? `☁️ ${gd.folder_name} 연결됨` : '구글드라이브 확인 필요';
+  if (gd.folder_url) $('btnOpenGdriveFolder').href = gd.folder_url;
+  TR_VIEWER_ITEMS = res.items || [];
+  renderTrViewerList();
+  const target = selectDate || (TR_VIEWER_ITEMS[0] ? TR_VIEWER_ITEMS[0].date : '');
+  if (target) loadTranscriptDoc(target, 'auto');
+}
+
+function renderTrViewerList() {
+  if (!TR_VIEWER_ITEMS.length) {
+    $('trViewerList').innerHTML = '<div style="color:var(--text-muted);font-size:12px;">보관된 녹취록이 없습니다.</div>';
+    return;
+  }
+  $('trViewerList').innerHTML = TR_VIEWER_ITEMS.map((it) => {
+    const active = it.date === TR_VIEWER_ACTIVE_DATE;
+    const gd = it.gdrive;
+    return `
+      <div class="card" style="padding:9px 10px;cursor:pointer;${active ? 'border-color:var(--primary);background:var(--primary-soft);' : ''}" onclick="loadTranscriptDoc('${esc(it.date)}','auto')">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-bottom:3px;">
+          <strong>${esc(it.date)}</strong>
+          <div>
+            ${it.has_lossless ? '<span class="badge b-accumulate">📖 무손실</span>' : '<span class="badge b-watch">📝 자막</span>'}
+            ${gd ? '<span class="badge b-hold" title="구글드라이브 보관 완료">☁️</span>' : ''}
+          </div>
+        </div>
+        <div style="font-size:12px;color:var(--text);">${esc(it.title).slice(0, 48)}</div>
+        <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">
+          ${it.has_lossless ? `무손실 ${it.lossless_kb}KB` : `자막 ${it.raw_kb}KB`}
+          ${gd ? ` · <a href="${esc(gd.url)}" target="_blank" onclick="event.stopPropagation()">드라이브 ↗</a>` : ''}
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+window.loadTranscriptDoc = async function(dateStr, kind = 'auto') {
+  TR_VIEWER_ACTIVE_DATE = dateStr;
+  renderTrViewerList();
+  $('trViewerDocTitle').textContent = `${dateStr} 녹취록 로딩 중...`;
+  $('trViewerContent').innerHTML = '<div style="padding:20px;color:var(--text-muted);">녹취록 전문을 불러오는 중...</div>';
+  const res = await apiGet(`/api/transcripts/view?date=${encodeURIComponent(dateStr)}&kind=${kind}`);
+  if (!res.ok) {
+    $('trViewerDocTitle').textContent = `${dateStr} 오류`;
+    $('trViewerContent').innerHTML = `<div style="color:var(--up);">${esc(res.error)}</div>`;
+    return;
+  }
+  $('trViewerDocTitle').textContent = `${res.date} · ${res.title}`;
+  const acts = [];
+  if (res.has_lossless) {
+    acts.push(`<button class="btn btn-sm ${res.kind === 'lossless' ? 'btn-primary' : ''}" onclick="loadTranscriptDoc('${esc(dateStr)}','lossless')">📖 무손실 정밀</button>`);
+  }
+  if (res.has_raw) {
+    acts.push(`<button class="btn btn-sm ${res.kind === 'raw' ? 'btn-primary' : ''}" onclick="loadTranscriptDoc('${esc(dateStr)}','raw')">📝 원본 자막</button>`);
+  }
+  acts.push(`<button class="btn btn-sm" onclick="uploadSingleGdrive('${esc(dateStr)}')">☁️ 드라이브 보관</button>`);
+  if (res.gdrive?.url) {
+    acts.push(`<a href="${esc(res.gdrive.url)}" target="_blank" class="btn btn-sm">🔗 드라이브에서 열기 ↗</a>`);
+  }
+  $('trViewerDocActions').innerHTML = acts.join('');
+
+  if (res.kind === 'lossless') {
+    $('trViewerContent').innerHTML = mdToHtml(res.content);
+  } else {
+    $('trViewerContent').innerHTML = `<pre style="white-space:pre-wrap;font-family:inherit;font-size:13px;margin:0;line-height:1.7;">${esc(res.content)}</pre>`;
+  }
+};
+
+window.uploadSingleGdrive = async function(dateStr) {
+  toast(`☁️ ${dateStr} 녹취록을 구글드라이브에 보관 중...`);
+  const res = await apiPost('/api/transcripts/gdrive-upload', { date: dateStr });
+  if (res.ok) {
+    TR_VIEWER_ITEMS = res.items || TR_VIEWER_ITEMS;
+    renderTrViewerList();
+    loadTranscriptDoc(dateStr, 'auto');
+    toast(`☁️ ${dateStr} 구글드라이브 보관 완료!`);
+  } else {
+    toast('업로드 실패: ' + (res.error || '오류'));
+  }
+};
+
+/* ── 13. 가상 김동호 포트폴리오 (섹터별 고시인성 UI + 카이로스 TXT 연동) ── */
+let VIRTUAL_PF = null;
+let VPF_SECTOR_FILTER = '';
+
+async function loadVirtualPortfolio() {
+  try {
+    const res = await apiGet('/api/virtual-portfolio');
+    if (res && res.ok) {
+      VIRTUAL_PF = res;
+      renderVirtualPortfolio();
+    }
+  } catch (e) {
+    console.warn('가상 포트폴리오 로딩 실패:', e);
+  }
+}
+
+function vpfCopyCodes(codes, label) {
+  const txt = codes.join('\n');
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(() => {
+      toast(`📋 ${label} 종목코드 ${codes.length}개 복사 완료! (메모장/카이로스 붙여넣기 가능)`);
+    }).catch(() => {
+      toast('클립보드 복사 권한이 필요합니다. TXT 다운로드 버튼을 이용해 주세요.');
+    });
+  } else {
+    toast('TXT 다운로드 버튼을 이용해 주세요.');
+  }
+}
+window.vpfCopySectorCodes = function(slug) {
+  if (!VIRTUAL_PF) return;
+  const sec = (VIRTUAL_PF.sectors || []).find((s) => s.slug === slug);
+  if (!sec) return;
+  vpfCopyCodes(sec.stocks.map((st) => st.ticker), sec.sector);
+};
+window.vpfSelectSector = function(slug) {
+  VPF_SECTOR_FILTER = (VPF_SECTOR_FILTER === slug) ? '' : slug;
+  renderVirtualPortfolio();
+};
+
+function renderVirtualPortfolio() {
+  if (!VIRTUAL_PF) return;
+  const sectors = VIRTUAL_PF.sectors || [];
+  const avoided = VIRTUAL_PF.avoided || [];
+  const q = ($('vpfSearchInput')?.value || '').trim().toLowerCase();
+  const badgeFilter = $('vpfBadgeFilter')?.value || '';
+
+  $('vpfMetaBadge').textContent = `${sectors.length}개 섹터 · ${VIRTUAL_PF.total_stocks || 0}종목`;
+  $('vpfSubText').textContent = `${VIRTUAL_PF.source_period || ''} · 종목명 클릭 시 심층분석 모달 오픈`;
+  $('vpfPriceTime').textContent = VIRTUAL_PF.prices_updated_at ? `시세 기준: ${VIRTUAL_PF.prices_updated_at}` : '';
+
+  $('vpfPrinciples').innerHTML = (VIRTUAL_PF.principles || []).map((p, i) => `
+    <div class="vpf-principle-item"><strong>원칙 ${i + 1}.</strong> ${esc(p)}</div>
+  `).join('');
+
+  // 비중 막대
+  $('vpfAllocBar').innerHTML = sectors.map((s) => `
+    <div class="vpf-alloc-seg"
+         style="width:${s.weight_pct}%;background:${s.color};"
+         title="${esc(s.sector)} (${s.weight_pct}%)"
+         onclick="vpfSelectSector('${esc(s.slug)}')">
+      ${s.weight_pct >= 10 ? `${s.icon} ${s.weight_pct}%` : `${s.weight_pct}%`}
+    </div>
+  `).join('');
+
+  // 섹터 필터 칩
+  const allActive = !VPF_SECTOR_FILTER ? 'active' : '';
+  $('vpfSectorPills').innerHTML = `
+    <button class="vpf-pill ${allActive}" onclick="vpfSelectSector('')">
+      전체 (${VIRTUAL_PF.total_stocks || 0})
+    </button>
+  ` + sectors.map((s) => {
+    const act = VPF_SECTOR_FILTER === s.slug ? 'active' : '';
+    return `
+      <button class="vpf-pill ${act}" onclick="vpfSelectSector('${esc(s.slug)}')">
+        <span class="vpf-pill-dot" style="background:${s.color};"></span>
+        ${s.icon} ${esc(s.sector)} <strong>${s.weight_pct}%</strong>
+      </button>
+    `;
+  }).join('');
+
+  // 섹터별 카드 렌더링
+  let shownCount = 0;
+  const secHtml = sectors.map((s) => {
+    if (VPF_SECTOR_FILTER && s.slug !== VPF_SECTOR_FILTER) return '';
+    const filteredStocks = (s.stocks || []).filter((st) => {
+      if (badgeFilter && st.badge !== badgeFilter) return false;
+      if (q) {
+        const hay = `${st.name} ${st.ticker} ${st.role} ${st.target} ${st.desc} ${s.sector}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    if (!filteredStocks.length) return '';
+    shownCount += filteredStocks.length;
+
+    const cards = filteredStocks.map((st) => {
+      const hasPrice = st.price !== null && st.price !== undefined;
+      const chgCls = st.change_pct > 0 ? 'up' : (st.change_pct < 0 ? 'down' : 'flat');
+      const priceBlock = hasPrice
+        ? `<span class="vpf-st-price-val">${fmtNum(st.price)}원</span><span class="vpf-st-price-chg ${chgCls}">${fmtPct(st.change_pct)}</span>`
+        : `<span class="vpf-st-price-val flat" style="font-size:12px;">시세 미집계</span>`;
+      const badgeCls = `vpf-b-${st.badge || 'watch'}`;
+      return `
+        <div class="vpf-stock-card">
+          <div class="vpf-st-top">
+            <div class="vpf-st-id">
+              <span class="vpf-st-name" onclick="openStockAnalysis('${esc(st.ticker)}','${esc(st.name)}')">${esc(st.name)}</span>
+              <span class="vpf-st-code">${esc(st.ticker)}</span>
+              <span class="vpf-st-mkt">${esc(st.market || '')}</span>
+            </div>
+            <div class="vpf-st-price">${priceBlock}</div>
+          </div>
+          <div class="vpf-st-tags">
+            <span class="vpf-role-pill ${badgeCls}">${esc(st.role)}</span>
+            ${st.target ? `<span class="vpf-target-pill">🎯 ${esc(st.target)}</span>` : ''}
+          </div>
+          <p class="vpf-st-desc">${esc(st.desc)}</p>
+        </div>
+      `;
+    }).join('');
+
+    return `
+      <section class="vpf-sector-card" style="border-left-color:${s.color};">
+        <div class="vpf-sector-head">
+          <div class="vpf-sector-title-row">
+            <span class="vpf-sector-name">${s.icon} ${esc(s.id)}. ${esc(s.sector)}</span>
+            <span class="vpf-weight-badge" style="background:${s.color};">비중 ${s.weight_pct}%</span>
+            <span class="vpf-timing-badge">🗓️ ${esc(s.timing)}</span>
+            <span class="vpf-timing-badge">${filteredStocks.length}종목</span>
+          </div>
+          <div class="vpf-sector-actions">
+            <a class="btn btn-sm btn-primary" href="/api/kairos-txt?scope=${encodeURIComponent(s.slug)}" download>📥 섹터 TXT</a>
+            <button class="btn btn-sm" onclick="vpfCopySectorCodes('${esc(s.slug)}')">📋 코드 복사</button>
+          </div>
+        </div>
+        <div class="vpf-sector-thesis">${esc(s.thesis)}</div>
+        <div class="vpf-stock-grid">${cards}</div>
+      </section>
+    `;
+  }).filter(Boolean).join('');
+
+  $('vpfCountLabel').textContent = `표시 종목 ${shownCount} / ${VIRTUAL_PF.total_stocks || 0}개`;
+  $('vpfSectorsWrap').innerHTML = secHtml || '<div class="card" style="text-align:center;color:var(--text-muted);padding:30px;">검색 조건에 맞는 종목이 없습니다.</div>';
+
+  // 회피 종목 카드
+  $('vpfAvoidedWrap').innerHTML = avoided.map((av) => {
+    const hasP = av.price !== null && av.price !== undefined;
+    const chgCls = av.change_pct > 0 ? 'up' : (av.change_pct < 0 ? 'down' : 'flat');
+    return `
+      <div class="vpf-avoid-item">
+        <div class="vpf-avoid-head">
+          <span>
+            <span style="cursor:pointer;text-decoration:underline;" onclick="openStockAnalysis('${esc(av.ticker)}','${esc(av.name)}')">${esc(av.name)}</span>
+            <span class="vpf-st-code" style="margin-left:4px;">${esc(av.ticker)}</span>
+            <span style="font-size:11px;font-weight:600;color:var(--text-muted);margin-left:4px;">${esc(av.sector)}</span>
+          </span>
+          ${hasP ? `<span class="${chgCls}" style="font-size:12px;">${fmtNum(av.price)}원 (${fmtPct(av.change_pct)})</span>` : ''}
+        </div>
+        <div class="vpf-avoid-reason">${esc(av.reason)}</div>
+      </div>
+    `;
+  }).join('');
+}
+
+// 가상 포트폴리오 이벤트 바인딩
+if ($('vpfSearchInput')) $('vpfSearchInput').addEventListener('input', renderVirtualPortfolio);
+if ($('vpfBadgeFilter')) $('vpfBadgeFilter').addEventListener('change', renderVirtualPortfolio);
+if ($('btnVpfKairosHelp')) {
+  $('btnVpfKairosHelp').addEventListener('click', () => {
+    $('vpfKairosGuide').classList.toggle('hidden');
+  });
+}
+if ($('btnVpfCopyAll')) {
+  $('btnVpfCopyAll').addEventListener('click', () => {
+    if (!VIRTUAL_PF) return;
+    const codes = [];
+    const seen = new Set();
+    (VIRTUAL_PF.sectors || []).forEach((s) => (s.stocks || []).forEach((st) => {
+      if (!seen.has(st.ticker)) { seen.add(st.ticker); codes.push(st.ticker); }
+    }));
+    vpfCopyCodes(codes, '전체 포트폴리오');
+  });
+}
+
+init();
