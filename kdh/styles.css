@@ -1295,3 +1295,121 @@ body.dark .kdh-ds-title { color: #f8b4be; }
   .kdh-ds-title { font-size: 21px; }
   .kdh-ds-h2 { font-size: 19px; }
 }
+
+/* 오늘의 주도 섹터 — 월간 달력 네비게이터 */
+.kdh-ds-date-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.kdh-ds-nav-btn {
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--ds-border);
+  background: var(--ds-card);
+  color: var(--ds-ink);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.kdh-ds-nav-btn:hover:not(:disabled) {
+  border-color: var(--ds-emerald);
+  color: var(--ds-emerald);
+}
+.kdh-ds-nav-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.kdh-ds-cal-panel {
+  background: var(--ds-card);
+  border: 1px solid var(--ds-border);
+  border-top: 3px solid var(--ds-emerald);
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-bottom: 18px;
+  box-shadow: 0 6px 20px rgba(15, 110, 84, 0.08);
+}
+.kdh-ds-cal-panel.hidden { display: none; }
+.kdh-ds-cal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.kdh-ds-cal-month {
+  font-size: 15px;
+  font-weight: 900;
+  color: var(--ds-ink);
+}
+.kdh-ds-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+}
+.kdh-ds-cal-dow {
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ds-muted);
+  padding: 4px 0;
+}
+.kdh-ds-cal-dow.sun { color: var(--ds-crimson); }
+.kdh-ds-cal-dow.sat { color: #2563eb; }
+.kdh-ds-cal-cell {
+  min-height: 36px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ds-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: default;
+  opacity: 0.45;
+}
+.kdh-ds-cal-cell.empty {
+  visibility: hidden;
+}
+.kdh-ds-cal-cell.has-data {
+  opacity: 1;
+  background: var(--ds-bg);
+  border-color: var(--ds-border);
+  color: var(--ds-ink);
+  font-weight: 800;
+  cursor: pointer;
+}
+.kdh-ds-cal-cell.has-data:hover {
+  border-color: var(--ds-emerald);
+  background: var(--ds-emerald-soft);
+}
+.kdh-ds-cal-cell.is-selected {
+  opacity: 1;
+  background: var(--ds-emerald);
+  border-color: var(--ds-emerald);
+  color: #fff;
+}
+.kdh-ds-cal-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ds-emerald);
+}
+.kdh-ds-cal-cell.is-selected .kdh-ds-cal-dot {
+  background: #fff;
+}
+.kdh-ds-cal-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ds-border);
+  font-size: 11.5px;
+  color: var(--ds-muted);
+}
