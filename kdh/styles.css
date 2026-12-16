@@ -799,3 +799,499 @@ body.static-mode .pc-only { display: none !important; }
 
   .toast { bottom: 76px; max-width: 92vw; font-size: 13px; }
 }
+
+
+/* ==========================================================================
+   김동호(투자의정석) 스타일 — 오늘의 주도 섹터 (1:1 에메랄드 리포트 디자인)
+   ========================================================================== */
+.kdh-ds-wrap {
+  --ds-bg: #eaf5f0;
+  --ds-card: #ffffff;
+  --ds-ink: #112620;
+  --ds-muted: #5b726a;
+  --ds-emerald: #0f6e54;
+  --ds-emerald-soft: #d7ede5;
+  --ds-crimson: #c81e32;
+  --ds-burgundy: #7a1c28;
+  --ds-border: #d5e6df;
+  background: var(--ds-bg);
+  color: var(--ds-ink);
+  border-radius: 16px;
+  padding: 22px 24px 28px;
+  border: 1px solid var(--ds-border);
+}
+body.dark .kdh-ds-wrap {
+  --ds-bg: #0f1d1a;
+  --ds-card: #162824;
+  --ds-ink: #e8f4ef;
+  --ds-muted: #93b3a7;
+  --ds-emerald: #22b58c;
+  --ds-emerald-soft: #1b3831;
+  --ds-crimson: #f87171;
+  --ds-burgundy: #e11d48;
+  --ds-border: #234038;
+}
+.kdh-ds-loading {
+  text-align: center;
+  padding: 48px 16px;
+  color: var(--ds-muted);
+  font-size: 14px;
+}
+
+/* 커버 상단 헤더 */
+.kdh-ds-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1.5px solid var(--ds-border);
+  margin-bottom: 18px;
+}
+.kdh-ds-title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.kdh-ds-title-bar {
+  width: 6px;
+  height: 30px;
+  border-radius: 3px;
+  background: var(--ds-burgundy);
+}
+.kdh-ds-title {
+  font-size: 26px;
+  font-weight: 900;
+  letter-spacing: -0.6px;
+  color: var(--ds-burgundy);
+  margin: 0;
+  line-height: 1.15;
+}
+body.dark .kdh-ds-title { color: #f8b4be; }
+
+.kdh-ds-meta-ctrl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.kdh-ds-date-text {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ds-muted);
+}
+.kdh-ds-select {
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--ds-border);
+  background: var(--ds-card);
+  color: var(--ds-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+.kdh-ds-btn {
+  padding: 5px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--ds-emerald);
+  background: var(--ds-emerald);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.kdh-ds-btn:hover { opacity: 0.9; }
+.kdh-ds-btn:disabled { opacity: 0.55; cursor: wait; }
+
+/* 커버 Top 3 카드 */
+.kdh-ds-top3-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-bottom: 14px;
+}
+.kdh-ds-cover-card {
+  background: var(--ds-card);
+  border-radius: 10px;
+  border: 1px solid var(--ds-border);
+  border-top: 4px solid var(--ds-emerald);
+  padding: 18px 18px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-shadow: 0 2px 10px rgba(15, 110, 84, 0.06);
+  transition: transform 0.14s ease;
+}
+.kdh-ds-cover-card:hover { transform: translateY(-2px); }
+.kdh-ds-card-head {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.kdh-ds-rank-lbl {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--ds-emerald);
+}
+.kdh-ds-sec-name {
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: -0.4px;
+  color: var(--ds-ink);
+}
+.kdh-ds-badge-new {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ds-muted);
+}
+.kdh-ds-badge-up {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--ds-crimson);
+}
+.kdh-ds-badge-down {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #2563eb;
+}
+.kdh-ds-catalyst {
+  font-size: 12.5px;
+  color: var(--ds-muted);
+  margin: 5px 0 12px;
+  min-height: 18px;
+}
+.kdh-ds-avg-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.kdh-ds-avg-val {
+  font-size: 26px;
+  font-weight: 900;
+  color: var(--ds-crimson);
+  letter-spacing: -0.6px;
+}
+.kdh-ds-avg-sub {
+  font-size: 12px;
+  color: var(--ds-muted);
+  font-weight: 600;
+}
+.kdh-ds-mini-list {
+  border-top: 1px solid var(--ds-border);
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.kdh-ds-mini-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+}
+.kdh-ds-mini-row:hover .kdh-ds-mini-name {
+  color: var(--ds-emerald);
+  text-decoration: underline;
+}
+.kdh-ds-mini-name {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ds-ink);
+}
+.kdh-ds-mini-right {
+  text-align: right;
+  flex-shrink: 0;
+}
+.kdh-ds-rate-red {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ds-crimson);
+}
+.kdh-ds-upper-pill {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--ds-crimson);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 800;
+  vertical-align: 1px;
+}
+.kdh-ds-kdh-pill {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 10px;
+  font-weight: 800;
+  vertical-align: 1px;
+}
+.kdh-ds-tv-sub {
+  font-size: 11px;
+  color: var(--ds-muted);
+  margin-top: 1px;
+}
+.kdh-ds-gauge-track {
+  height: 6px;
+  border-radius: 99px;
+  background: var(--ds-emerald-soft);
+  overflow: hidden;
+}
+.kdh-ds-gauge-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: var(--ds-emerald);
+}
+
+.kdh-ds-cover-foot {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--ds-muted);
+  margin-bottom: 14px;
+}
+
+/* 섹션 점프 서브 내비게이션 */
+.kdh-ds-subnav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 10px 14px;
+  background: var(--ds-card);
+  border: 1px solid var(--ds-border);
+  border-radius: 10px;
+  margin-bottom: 22px;
+}
+.kdh-ds-subnav a {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ds-emerald);
+  text-decoration: none;
+  cursor: pointer;
+}
+.kdh-ds-subnav a:hover { text-decoration: underline; }
+
+/* 공통 섹션 블록 */
+.kdh-ds-section {
+  background: var(--ds-card);
+  border: 1px solid var(--ds-border);
+  border-radius: 12px;
+  padding: 22px 24px;
+  margin-bottom: 20px;
+  box-shadow: 0 2px 10px rgba(15, 110, 84, 0.04);
+}
+.kdh-ds-eyebrow {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--ds-emerald);
+  margin-bottom: 4px;
+}
+.kdh-ds-h2 {
+  font-size: 24px;
+  font-weight: 900;
+  letter-spacing: -0.6px;
+  color: var(--ds-ink);
+  margin: 0 0 18px;
+}
+
+/* 시장·순위 인덱스 스트립 */
+.kdh-ds-index-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.kdh-ds-index-box {
+  border-top: 2px solid var(--ds-emerald);
+  padding-top: 10px;
+}
+.kdh-ds-index-lbl {
+  font-size: 12px;
+  color: var(--ds-muted);
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.kdh-ds-index-val {
+  font-size: 24px;
+  font-weight: 900;
+  color: var(--ds-ink);
+  letter-spacing: -0.5px;
+}
+.kdh-ds-index-chg {
+  font-size: 13.5px;
+  font-weight: 800;
+  margin-left: 6px;
+}
+.kdh-ds-pos { color: var(--ds-crimson); }
+.kdh-ds-neg { color: #2563eb; }
+
+/* Top 8 수평 막대 차트 */
+.kdh-ds-bar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.kdh-ds-bar-row {
+  display: grid;
+  grid-template-columns: 28px 180px 1fr 78px 56px;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border-bottom: 1px solid var(--ds-border);
+}
+.kdh-ds-bar-row.is-top3 {
+  background: rgba(15, 110, 84, 0.06);
+}
+.kdh-ds-bar-rank {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ds-muted);
+  text-align: center;
+}
+.kdh-ds-bar-name {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ds-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kdh-ds-bar-track {
+  height: 11px;
+  border-radius: 99px;
+  background: var(--ds-emerald-soft);
+  overflow: hidden;
+}
+.kdh-ds-bar-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: var(--ds-emerald);
+}
+.kdh-ds-bar-pct {
+  font-size: 14px;
+  font-weight: 800;
+  text-align: right;
+}
+.kdh-ds-bar-cnt {
+  font-size: 12px;
+  color: var(--ds-muted);
+  text-align: right;
+  font-weight: 600;
+}
+.kdh-ds-commentary {
+  margin-top: 14px;
+  font-size: 12.5px;
+  color: var(--ds-muted);
+  line-height: 1.5;
+}
+
+/* 1~3위 심층 분석 2열 레이아웃 */
+.kdh-ds-deep-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: 22px;
+  margin-bottom: 18px;
+}
+.kdh-ds-subhead {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ds-emerald);
+  margin: 0 0 10px;
+}
+.kdh-ds-accent-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.kdh-ds-accent-card {
+  background: var(--ds-bg);
+  border: 1px solid var(--ds-border);
+  border-left: 4px solid var(--ds-emerald);
+  border-radius: 6px;
+  padding: 11px 14px;
+}
+.kdh-ds-accent-lbl {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ds-ink);
+  margin-bottom: 4px;
+}
+.kdh-ds-accent-txt {
+  font-size: 12.8px;
+  color: var(--ds-muted);
+  line-height: 1.5;
+}
+
+.kdh-ds-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.kdh-ds-table th {
+  text-align: left;
+  font-size: 12px;
+  color: var(--ds-muted);
+  font-weight: 700;
+  padding: 8px 6px;
+  border-bottom: 2px solid var(--ds-ink);
+}
+.kdh-ds-table td {
+  padding: 9px 6px;
+  border-bottom: 1px solid var(--ds-border);
+  vertical-align: middle;
+}
+.kdh-ds-table tr.clickable:hover {
+  background: rgba(15, 110, 84, 0.06);
+  cursor: pointer;
+}
+.kdh-ds-outlook-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  font-size: 13px;
+  color: var(--ds-ink);
+  line-height: 1.55;
+}
+.kdh-ds-sources {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ds-border);
+  font-size: 11.5px;
+  color: var(--ds-muted);
+}
+
+/* 선정 기준 3카드 */
+.kdh-ds-criteria-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+
+@media (max-width: 960px) {
+  .kdh-ds-wrap { padding: 14px 12px 18px; }
+  .kdh-ds-top3-grid,
+  .kdh-ds-index-strip,
+  .kdh-ds-deep-grid,
+  .kdh-ds-criteria-grid {
+    grid-template-columns: 1fr;
+  }
+  .kdh-ds-bar-row {
+    grid-template-columns: 24px 125px 1fr 66px 46px;
+    gap: 6px;
+    padding: 7px 6px;
+  }
+  .kdh-ds-title { font-size: 21px; }
+  .kdh-ds-h2 { font-size: 19px; }
+}
