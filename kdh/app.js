@@ -192,6 +192,12 @@ async function _handleStaticGet(url) {
     return dash;
   }
   if (path === '/api/virtual-portfolio') return b.virtual_portfolio || { ok: false, sectors: [], avoided: [] };
+  if (path === '/api/daily-sectors') {
+    const dt = (q.get('date') || '').trim();
+    const byDt = b.daily_sectors_by_date || {};
+    if (dt && byDt[dt]) return byDt[dt];
+    return b.daily_sectors || { ok: false, error: '번들에 오늘의 주도 섹터 데이터가 없습니다.' };
+  }
   if (path === '/api/value-chains') return b.value_chains || { sectors: [] };
   if (path === '/api/philosophy') return b.philosophy || { ok: false, markdown: '문서 없음' };
   if (path === '/api/naver/session') return { ok: true, logged_in: false, message: '모바일 정적 모드' };
@@ -325,6 +331,7 @@ async function init() {
   bindEvents();
   if (!STATIC_MODE) refreshNaverSessionStatus();
   await loadDashboard();
+  loadDailySectors();
   loadValueChains();
   loadVirtualPortfolio();
 }
@@ -2204,6 +2211,325 @@ if ($('btnVpfCopyAll')) {
     }));
     vpfCopyCodes(codes, '전체 포트폴리오');
   });
+}
+
+/* ==========================================================================
+   김동호 스타일 — 오늘의 주도 섹터 (1:1 리포트 렌더러)
+   ========================================================================== */
+let DAILY_SECTORS = null;
+
+async function loadDailySectors(dateStr = '') {
+  const root = $('dailySectorsRoot');
+  if (!root) return;
+  try {
+    const qs = dateStr ? `?date=${encodeURIComponent(dateStr)}` : '';
+    DAILY_SECTORS = await apiGet(`/api/daily-sectors${qs}`);
+    renderDailySectors();
+  } catch (e) {
+    root.innerHTML = `<div class="kdh-ds-loading">오늘의 주도 섹터를 불러오지 못했습니다: ${esc(e.message)}</div>`;
+  }
+}
+
+async function refreshDailySectors(stage = 'close') {
+  if (STATIC_MODE) {
+    toast('모바일 정적 모드에서는 실시간 갱신이 지원되지 않습니다.');
+    return;
+  }
+  const btn = $('btnDsRefresh');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ 집계 중...'; }
+  try {
+    toast('네이버 증권 상승률 상위 200종목·업종·테마 집계 중...');
+    const res = await apiPost('/api/daily-sectors/refresh', { stage, use_ai: true });
+    if (res && res.ok) {
+      DAILY_SECTORS = res;
+      renderDailySectors();
+      toast(`✅ ${res.date_display} 주도 섹터 갱신 완료!`);
+    } else {
+      toast('갱신 실패: ' + ((res && res.error) || '알 수 없는 오류'));
+    }
+  } catch (e) {
+    toast('갱신 실패: ' + e.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '🔄 지금 갱신'; }
+  }
+}
+
+function _dsRankBadgeHtml(sec) {
+  const rc = sec.rank_change || 'new';
+  const lbl = sec.rank_change_label || '신규';
+  if (rc === 'up') return `<span class="kdh-ds-badge-up">${esc(lbl)}</span>`;
+  if (rc === 'down') return `<span class="kdh-ds-badge-down">${esc(lbl)}</span>`;
+  return `<span class="kdh-ds-badge-new">${esc(lbl)}</span>`;
+}
+
+function _dsScrollTo(id) {
+  const el = document.getElementById(id);
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function renderDailySectors() {
+  const root = $('dailySectorsRoot');
+  if (!root) return;
+  const d = DAILY_SECTORS;
+  if (!d || !d.ok) {
+    root.innerHTML = `
+      <div class="kdh-ds-loading">
+        <p>${esc((d && d.error) || '아직 생성된 오늘의 주도 섹터 데이터가 없습니다.')}</p>
+        ${STATIC_MODE ? '' : '<button class="kdh-ds-btn" id="btnDsRefresh">🔄 지금 바로 집계하기</button>'}
+      </div>`;
+    if ($('btnDsRefresh')) $('btnDsRefresh').addEventListener('click', () => refreshDailySectors('close'));
+    return;
+  }
+
+  const top3 = d.top3 || [];
+  const sectors = (d.sectors || []).slice(0, 8);
+  const maxAvg = Math.max(...sectors.map((s) => Number(s.avg_rate || 0)), 1);
+  const kospi = (d.indices && d.indices.KOSPI) || {};
+  const kosdaq = (d.indices && d.indices.KOSDAQ) || {};
+  const uni = d.universe || { total: 200, kosdaq: 0, kospi: 0 };
+  const nl = d.new_listing || { stocks: [], count: 0, avg_rate: 0, analysis: {} };
+  const dates = d.dates || (d.date ? [d.date] : []);
+
+  const coverCardsHtml = top3.map((sec, idx) => {
+    const an = sec.analysis || {};
+    const pctW = Math.max(15, Math.min(100, Math.round((Number(sec.avg_rate || 0) / maxAvg) * 100)));
+    const miniRows = (sec.stocks || []).slice(0, 3).map((st) => `
+      <div class="kdh-ds-mini-row" onclick="openStockModal('${esc(st.code)}','${esc(st.name)}')">
+        <div class="kdh-ds-mini-name">
+          ${esc(st.name)}${st.kdh_mentioned ? `<span class="kdh-ds-kdh-pill">${st.kdh_today ? '🔥오늘방송' : '🔥김동호'}</span>` : ''}
+        </div>
+        <div class="kdh-ds-mini-right">
+          <div class="kdh-ds-rate-red">+${Number(st.change_rate || 0).toFixed(2)}%${st.is_upper_limit ? '<span class="kdh-ds-upper-pill">상한가</span>' : ''}</div>
+          <div class="kdh-ds-tv-sub">거래대금 ${fmtNum(st.trading_value_eok)}억</div>
+        </div>
+      </div>
+    `).join('');
+
+    return `
+      <div class="kdh-ds-cover-card">
+        <div>
+          <div class="kdh-ds-card-head">
+            <span class="kdh-ds-rank-lbl">${idx + 1}위</span>
+            <span class="kdh-ds-sec-name">${esc(sec.name)}</span>
+            ${_dsRankBadgeHtml(sec)}
+          </div>
+          <div class="kdh-ds-catalyst">${esc(an.short_catalyst || '')}</div>
+          <div class="kdh-ds-avg-row">
+            <span class="kdh-ds-avg-val">+${Number(sec.avg_rate || 0).toFixed(2)}%</span>
+            <span class="kdh-ds-avg-sub">평균 · ${sec.count}종목</span>
+          </div>
+          <div class="kdh-ds-mini-list">${miniRows}</div>
+        </div>
+        <div class="kdh-ds-gauge-track"><div class="kdh-ds-gauge-fill" style="width:${pctW}%"></div></div>
+      </div>
+    `;
+  }).join('');
+
+  const barRowsHtml = sectors.map((sec, idx) => {
+    const pctW = Math.max(12, Math.min(100, Math.round((Number(sec.avg_rate || 0) / maxAvg) * 100)));
+    const isTop3 = idx < 3;
+    return `
+      <div class="kdh-ds-bar-row ${isTop3 ? 'is-top3' : ''}">
+        <div class="kdh-ds-bar-rank">${sec.rank}</div>
+        <div class="kdh-ds-bar-name" title="${esc(sec.name)}">${esc(sec.name)} ${_dsRankBadgeHtml(sec)}</div>
+        <div class="kdh-ds-bar-track"><div class="kdh-ds-bar-fill" style="width:${pctW}%"></div></div>
+        <div class="kdh-ds-bar-pct ${isTop3 ? 'kdh-ds-pos' : ''}">+${Number(sec.avg_rate || 0).toFixed(2)}%</div>
+        <div class="kdh-ds-bar-cnt">${sec.count}종목</div>
+      </div>
+    `;
+  }).join('');
+
+  const deepSectionsHtml = top3.map((sec, idx) => {
+    const an = sec.analysis || {};
+    const driversHtml = (an.drivers || []).map((dr) => `
+      <div class="kdh-ds-accent-card">
+        <div class="kdh-ds-accent-lbl">${esc(dr.label)}</div>
+        <div class="kdh-ds-accent-txt">${esc(dr.text)}</div>
+      </div>
+    `).join('');
+    const pts = an.stock_points || {};
+    const stockRowsHtml = (sec.stocks || []).slice(0, 6).map((st) => `
+      <tr class="clickable" onclick="openStockModal('${esc(st.code)}','${esc(st.name)}')">
+        <td><strong>${esc(st.name)}</strong>${st.kdh_mentioned ? `<span class="kdh-ds-kdh-pill">${st.kdh_today ? '🔥오늘' : '🔥동호'}</span>` : ''}</td>
+        <td class="kdh-ds-rate-red">+${Number(st.change_rate || 0).toFixed(2)}%${st.is_upper_limit ? '<span class="kdh-ds-upper-pill">상한가</span>' : ''}</td>
+        <td><strong>${fmtNum(st.trading_value_eok)}억</strong></td>
+        <td style="color:var(--ds-muted);">${esc(pts[st.name] || (st.is_upper_limit ? '상한가' : ''))}</td>
+      </tr>
+    `).join('');
+    const outlookHtml = (an.outlook || []).map((o) => `<li>${esc(o)}</li>`).join('');
+    const stratHtml = (an.strategy || []).map((st) => `
+      <div class="kdh-ds-accent-card">
+        <div class="kdh-ds-accent-lbl">${esc(st.label)}</div>
+        <div class="kdh-ds-accent-txt">${esc(st.text)}</div>
+      </div>
+    `).join('');
+    const mergedNote = (sec.merged_groups && sec.merged_groups.length)
+      ? `<div style="font-size:11.5px;color:var(--ds-muted);margin-top:8px;">함께 묶인 그룹: ${esc(sec.merged_groups.join(', '))}</div>`
+      : '';
+
+    return `
+      <section class="kdh-ds-section" id="ds-sec-${idx + 1}">
+        <div class="kdh-ds-eyebrow">${idx + 1}위 · ${esc(sec.name)} +${Number(sec.avg_rate || 0).toFixed(2)}% · ${sec.count}종목 ${_dsRankBadgeHtml(sec)}</div>
+        <h2 class="kdh-ds-h2">${esc(an.headline || sec.name + ' 강세')}</h2>
+
+        <div class="kdh-ds-deep-grid">
+          <div>
+            <h3 class="kdh-ds-subhead">상승요인</h3>
+            <div class="kdh-ds-accent-cards">${driversHtml}</div>
+          </div>
+          <div>
+            <h3 class="kdh-ds-subhead">특징종목</h3>
+            <table class="kdh-ds-table">
+              <thead><tr><th>종목</th><th>상승률</th><th>거래대금</th><th>포인트</th></tr></thead>
+              <tbody>${stockRowsHtml}</tbody>
+            </table>
+            ${mergedNote}
+          </div>
+        </div>
+
+        <div class="kdh-ds-deep-grid" style="margin-bottom:0;">
+          <div>
+            <h3 class="kdh-ds-subhead">향후전망</h3>
+            <ul class="kdh-ds-outlook-list">${outlookHtml}</ul>
+          </div>
+          <div>
+            <h3 class="kdh-ds-subhead">투자전략</h3>
+            <div class="kdh-ds-accent-cards">${stratHtml}</div>
+          </div>
+        </div>
+
+        ${an.sources ? `<div class="kdh-ds-sources">${esc(an.sources)}</div>` : ''}
+      </section>
+    `;
+  }).join('');
+
+  const nlRowsHtml = (nl.stocks || []).slice(0, 10).map((st) => `
+    <tr class="clickable" onclick="openStockModal('${esc(st.code)}','${esc(st.name)}')">
+      <td><strong>${esc(st.name)}</strong>${st.kdh_mentioned ? '<span class="kdh-ds-kdh-pill">🔥동호</span>' : ''}</td>
+      <td style="color:var(--ds-muted);">${esc(st.listing_mmdd || '-')}</td>
+      <td class="kdh-ds-rate-red">+${Number(st.change_rate || 0).toFixed(2)}%</td>
+      <td><strong>${fmtNum(st.trading_value_eok)}억</strong></td>
+      <td style="color:var(--ds-muted);">${esc(st.theme_hint || '')}</td>
+    </tr>
+  `).join('');
+
+  const criteriaHtml = (d.criteria || []).map((c) => `
+    <div class="kdh-ds-accent-card">
+      <div class="kdh-ds-accent-lbl">${esc(c.num)}</div>
+      <div class="kdh-ds-accent-txt">${esc(c.text)}</div>
+    </div>
+  `).join('');
+
+  root.innerHTML = `
+    <div class="kdh-ds-topbar">
+      <div class="kdh-ds-title-row">
+        <div class="kdh-ds-title-bar"></div>
+        <h1 class="kdh-ds-title">오늘의 주도 섹터</h1>
+      </div>
+      <div class="kdh-ds-meta-ctrl">
+        <span class="kdh-ds-date-text">${esc(d.date_display || '')}</span>
+        ${dates.length > 1 ? `
+          <select id="dsDateSelect" class="kdh-ds-select">
+            ${dates.map((dt) => `<option value="${esc(dt)}" ${dt === d.date ? 'selected' : ''}>${esc(dt)}</option>`).join('')}
+          </select>` : ''}
+        ${STATIC_MODE ? '' : `
+          <select id="dsStageSelect" class="kdh-ds-select">
+            <option value="intraday" ${d.stage === 'intraday' ? 'selected' : ''}>장중 (14:45)</option>
+            <option value="close" ${d.stage === 'close' ? 'selected' : ''}>종가확정 (15:40)</option>
+            <option value="post_broadcast" ${d.stage === 'post_broadcast' ? 'selected' : ''}>녹취록 반영 (17:20+)</option>
+          </select>
+          <button class="kdh-ds-btn" id="btnDsRefresh">🔄 지금 갱신</button>
+        `}
+      </div>
+    </div>
+
+    <div class="kdh-ds-top3-grid">${coverCardsHtml}</div>
+    <div class="kdh-ds-cover-foot">
+      <span>코스피·코스닥 상승률 상위 200개 종목에서 추출 (우선주·스팩·ETF·ETN·2,000원 이하 제외)${d.prev_snapshot_label ? ` · 순위 변화는 ${esc(d.prev_snapshot_label)} 대비` : ''}</span>
+      <strong>김동호 추종 관제실 (013)</strong>
+    </div>
+
+    <nav class="kdh-ds-subnav">
+      <a onclick="_dsScrollTo('ds-sec-market')">시장·순위</a>
+      ${top3.map((sec, idx) => `<a onclick="_dsScrollTo('ds-sec-${idx + 1}')">${idx + 1}위 ${esc(sec.name)}</a>`).join('')}
+      <a onclick="_dsScrollTo('ds-sec-new')">신규상장</a>
+      <a onclick="_dsScrollTo('ds-sec-criteria')">선정 기준</a>
+    </nav>
+
+    <section class="kdh-ds-section" id="ds-sec-market">
+      <h2 class="kdh-ds-h2">${esc(d.market_headline || '오늘의 주도 섹터 순위')}</h2>
+      <div class="kdh-ds-index-strip">
+        <div class="kdh-ds-index-box">
+          <div class="kdh-ds-index-lbl">코스피</div>
+          <div class="kdh-ds-index-val">
+            ${esc(kospi.close_fmt || '-')}
+            <span class="kdh-ds-index-chg ${Number(kospi.change_rate || 0) >= 0 ? 'kdh-ds-pos' : 'kdh-ds-neg'}">
+              ${Number(kospi.change_rate || 0) >= 0 ? '+' : ''}${Number(kospi.change_rate || 0).toFixed(2)}%
+            </span>
+          </div>
+        </div>
+        <div class="kdh-ds-index-box">
+          <div class="kdh-ds-index-lbl">코스닥</div>
+          <div class="kdh-ds-index-val">
+            ${esc(kosdaq.close_fmt || '-')}
+            <span class="kdh-ds-index-chg ${Number(kosdaq.change_rate || 0) >= 0 ? 'kdh-ds-pos' : 'kdh-ds-neg'}">
+              ${Number(kosdaq.change_rate || 0) >= 0 ? '+' : ''}${Number(kosdaq.change_rate || 0).toFixed(2)}%
+            </span>
+          </div>
+        </div>
+        <div class="kdh-ds-index-box">
+          <div class="kdh-ds-index-lbl">분석 대상 ${uni.total}종목</div>
+          <div class="kdh-ds-index-val">
+            코스닥 ${uni.kosdaq} <span style="font-size:14px;font-weight:700;color:var(--ds-muted);">· 코스피 ${uni.kospi}</span>
+          </div>
+        </div>
+      </div>
+      <div class="kdh-ds-bar-list">${barRowsHtml}</div>
+      <div class="kdh-ds-commentary">${esc(d.market_commentary || '')}</div>
+    </section>
+
+    ${deepSectionsHtml}
+
+    <section class="kdh-ds-section" id="ds-sec-new">
+      <div class="kdh-ds-eyebrow">추가 테마 · 신규상장 6개월 미만 +${Number(nl.avg_rate || 0).toFixed(2)}% · ${nl.count}종목${nl.rank ? ` · 전체 ${nl.rank}위` : ''}</div>
+      <h2 class="kdh-ds-h2">새내기주 흐름</h2>
+      <div class="kdh-ds-deep-grid" style="margin-bottom:0;">
+        <div>
+          <table class="kdh-ds-table">
+            <thead><tr><th>종목</th><th>상장일</th><th>상승률</th><th>거래대금</th><th>테마</th></tr></thead>
+            <tbody>${nlRowsHtml || '<tr><td colspan="5" style="color:var(--ds-muted);">해당 종목 없음</td></tr>'}</tbody>
+          </table>
+          <div style="font-size:11.5px;color:var(--ds-muted);margin-top:8px;">상장일은 일별 시세 첫 거래일 기준</div>
+        </div>
+        <div class="kdh-ds-accent-cards">
+          <div class="kdh-ds-accent-card">
+            <div class="kdh-ds-accent-lbl">읽는 법</div>
+            <div class="kdh-ds-accent-txt">${esc((nl.analysis && nl.analysis.how_to_read) || '')}</div>
+          </div>
+          <div class="kdh-ds-accent-card">
+            <div class="kdh-ds-accent-lbl">전략</div>
+            <div class="kdh-ds-accent-txt">${esc((nl.analysis && nl.analysis.strategy) || '')}</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="kdh-ds-section" id="ds-sec-criteria" style="margin-bottom:0;">
+      <div class="kdh-ds-eyebrow">선정 기준</div>
+      <h2 class="kdh-ds-h2">이렇게 골랐습니다</h2>
+      <div class="kdh-ds-criteria-grid">${criteriaHtml}</div>
+    </section>
+  `;
+
+  if ($('dsDateSelect')) {
+    $('dsDateSelect').addEventListener('change', (e) => loadDailySectors(e.target.value));
+  }
+  if ($('btnDsRefresh')) {
+    $('btnDsRefresh').addEventListener('click', () => {
+      const stg = ($('dsStageSelect') && $('dsStageSelect').value) || 'close';
+      refreshDailySectors(stg);
+    });
+  }
 }
 
 init();
