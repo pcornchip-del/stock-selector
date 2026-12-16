@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-title" content="김동호 추종" />
   <meta name="theme-color" content="#2563eb" />
   <title>김동호(투자의정석) 전용 추종 관제실 — 013</title>
-  <link rel="stylesheet" href="./styles.css?v=20261215f" />
+  <link rel="stylesheet" href="./styles.css?v=20261216a" />
 </head>
 <body class="light">
   <header class="topbar">
@@ -103,14 +103,22 @@
         </div>
       </div>
 
-      <!-- 메인 5탭 -->
+      <!-- 메인 6탭 -->
       <nav class="tabs">
         <button class="tab-btn active" data-tab="stocks">📊 종목 추종 보드</button>
+        <button class="tab-btn" data-tab="daily-sectors">🔥 오늘의 주도 섹터</button>
         <button class="tab-btn" data-tab="virtual-pf">🎯 가상 김동호 포트폴리오</button>
         <button class="tab-btn" data-tab="rotation">🔄 순환매 로드맵 & 밸류체인</button>
         <button class="tab-btn" data-tab="backtest">🏆 실전 성과 백테스트</button>
         <button class="tab-btn" data-tab="portfolio">💼 내 포트폴리오</button>
       </nav>
+
+      <!-- TAB: 오늘의 주도 섹터 (김동호 스타일 1:1 리포트) -->
+      <div id="tab-daily-sectors" class="tab-pane">
+        <div id="dailySectorsRoot" class="kdh-ds-wrap">
+          <div class="kdh-ds-loading">오늘의 주도 섹터 데이터를 불러오는 중...</div>
+        </div>
+      </div>
 
       <!-- TAB 1: 종목 추종 보드 -->
       <div id="tab-stocks" class="tab-pane active">
