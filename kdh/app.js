@@ -2340,7 +2340,7 @@ function renderDailySectors() {
     const an = sec.analysis || {};
     const pctW = Math.max(15, Math.min(100, Math.round((Number(sec.avg_rate || 0) / maxAvg) * 100)));
     const miniRows = (sec.stocks || []).slice(0, 3).map((st) => `
-      <div class="kdh-ds-mini-row" onclick="openStockModal('${esc(st.code)}','${esc(st.name)}')">
+      <div class="kdh-ds-mini-row" onclick="openStockAnalysis('${esc(st.code)}','${esc(st.name)}')">
         <div class="kdh-ds-mini-name">
           ${esc(st.name)}${st.kdh_mentioned ? `<span class="kdh-ds-kdh-pill">${st.kdh_today ? '🔥오늘방송' : '🔥김동호'}</span>` : ''}
         </div>
@@ -2395,7 +2395,7 @@ function renderDailySectors() {
     `).join('');
     const pts = an.stock_points || {};
     const stockRowsHtml = (sec.stocks || []).slice(0, 6).map((st) => `
-      <tr class="clickable" onclick="openStockModal('${esc(st.code)}','${esc(st.name)}')">
+      <tr class="clickable" onclick="openStockAnalysis('${esc(st.code)}','${esc(st.name)}')">
         <td><strong>${esc(st.name)}</strong>${st.kdh_mentioned ? `<span class="kdh-ds-kdh-pill">${st.kdh_today ? '🔥오늘' : '🔥동호'}</span>` : ''}</td>
         <td class="kdh-ds-rate-red">+${Number(st.change_rate || 0).toFixed(2)}%${st.is_upper_limit ? '<span class="kdh-ds-upper-pill">상한가</span>' : ''}</td>
         <td><strong>${fmtNum(st.trading_value_eok)}억</strong></td>
@@ -2450,7 +2450,7 @@ function renderDailySectors() {
   }).join('');
 
   const nlRowsHtml = (nl.stocks || []).slice(0, 10).map((st) => `
-    <tr class="clickable" onclick="openStockModal('${esc(st.code)}','${esc(st.name)}')">
+    <tr class="clickable" onclick="openStockAnalysis('${esc(st.code)}','${esc(st.name)}')">
       <td><strong>${esc(st.name)}</strong>${st.kdh_mentioned ? '<span class="kdh-ds-kdh-pill">🔥동호</span>' : ''}</td>
       <td style="color:var(--ds-muted);">${esc(st.listing_mmdd || '-')}</td>
       <td class="kdh-ds-rate-red">+${Number(st.change_rate || 0).toFixed(2)}%</td>
