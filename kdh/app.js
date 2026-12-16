@@ -2217,6 +2217,9 @@ if ($('btnVpfCopyAll')) {
    김동호 스타일 — 오늘의 주도 섹터 (1:1 리포트 렌더러)
    ========================================================================== */
 let DAILY_SECTORS = null;
+let DS_CAL_OPEN = false;
+let DS_CAL_YEAR = new Date().getFullYear();
+let DS_CAL_MONTH = new Date().getMonth() + 1;
 
 async function loadDailySectors(dateStr = '') {
   const root = $('dailySectorsRoot');
@@ -2224,10 +2227,50 @@ async function loadDailySectors(dateStr = '') {
   try {
     const qs = dateStr ? `?date=${encodeURIComponent(dateStr)}` : '';
     DAILY_SECTORS = await apiGet(`/api/daily-sectors${qs}`);
+    if (DAILY_SECTORS && DAILY_SECTORS.date) {
+      const [y, m] = DAILY_SECTORS.date.split('-').map(Number);
+      if (y && m) { DS_CAL_YEAR = y; DS_CAL_MONTH = m; }
+    }
     renderDailySectors();
   } catch (e) {
     root.innerHTML = `<div class="kdh-ds-loading">오늘의 주도 섹터를 불러오지 못했습니다: ${esc(e.message)}</div>`;
   }
+}
+
+function _buildDsCalendarHtml(dates, selectedDate) {
+  const dateSet = new Set(dates || []);
+  const firstDow = new Date(DS_CAL_YEAR, DS_CAL_MONTH - 1, 1).getDay();
+  const lastDay = new Date(DS_CAL_YEAR, DS_CAL_MONTH, 0).getDate();
+  const dows = ['일', '월', '화', '수', '목', '금', '토'];
+  let cells = dows.map((d, i) =>
+    `<div class="kdh-ds-cal-dow ${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${d}</div>`
+  ).join('');
+  for (let i = 0; i < firstDow; i++) {
+    cells += `<div class="kdh-ds-cal-cell empty"></div>`;
+  }
+  for (let day = 1; day <= lastDay; day++) {
+    const dt = `${DS_CAL_YEAR}-${String(DS_CAL_MONTH).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    const has = dateSet.has(dt);
+    const sel = dt === selectedDate;
+    const cls = `kdh-ds-cal-cell${has ? ' has-data' : ''}${sel ? ' is-selected' : ''}`;
+    cells += has
+      ? `<button type="button" class="${cls}" data-ds-date="${dt}" title="${dt} 주도 섹터 보기"><span>${day}</span><span class="kdh-ds-cal-dot"></span></button>`
+      : `<div class="${cls}"><span>${day}</span></div>`;
+  }
+  return `
+    <div id="dsCalPanel" class="kdh-ds-cal-panel ${DS_CAL_OPEN ? '' : 'hidden'}">
+      <div class="kdh-ds-cal-head">
+        <button type="button" class="kdh-ds-nav-btn" id="dsCalPrevMonth">◀ 이전달</button>
+        <div class="kdh-ds-cal-month">${DS_CAL_YEAR}년 ${DS_CAL_MONTH}월</div>
+        <button type="button" class="kdh-ds-nav-btn" id="dsCalNextMonth">다음달 ▶</button>
+      </div>
+      <div class="kdh-ds-cal-grid">${cells}</div>
+      <div class="kdh-ds-cal-foot">
+        <span>🟢 표시된 날짜 클릭 시 해당 일자의 주도 섹터 리포트로 이동 (총 ${dateSet.size}일 저장됨)</span>
+        <span>평일 14:45 · 15:40 · 17:20 자동 누적</span>
+      </div>
+    </div>
+  `;
 }
 
 async function refreshDailySectors(stage = 'close') {
@@ -2289,6 +2332,9 @@ function renderDailySectors() {
   const uni = d.universe || { total: 200, kosdaq: 0, kospi: 0 };
   const nl = d.new_listing || { stocks: [], count: 0, avg_rate: 0, analysis: {} };
   const dates = d.dates || (d.date ? [d.date] : []);
+  const curIdx = dates.indexOf(d.date);
+  const olderDate = curIdx >= 0 && curIdx + 1 < dates.length ? dates[curIdx + 1] : '';
+  const newerDate = curIdx > 0 ? dates[curIdx - 1] : '';
 
   const coverCardsHtml = top3.map((sec, idx) => {
     const an = sec.analysis || {};
@@ -2428,10 +2474,11 @@ function renderDailySectors() {
       </div>
       <div class="kdh-ds-meta-ctrl">
         <span class="kdh-ds-date-text">${esc(d.date_display || '')}</span>
-        ${dates.length > 1 ? `
-          <select id="dsDateSelect" class="kdh-ds-select">
-            ${dates.map((dt) => `<option value="${esc(dt)}" ${dt === d.date ? 'selected' : ''}>${esc(dt)}</option>`).join('')}
-          </select>` : ''}
+        <div class="kdh-ds-date-nav">
+          <button type="button" class="kdh-ds-nav-btn" id="btnDsOlder" ${olderDate ? '' : 'disabled'} title="이전 저장일">◀</button>
+          <button type="button" class="kdh-ds-nav-btn" id="btnDsCalToggle" title="날짜별 주도 섹터 달력 열기/닫기">📅 ${esc(d.date || '달력')}</button>
+          <button type="button" class="kdh-ds-nav-btn" id="btnDsNewer" ${newerDate ? '' : 'disabled'} title="다음 저장일">▶</button>
+        </div>
         ${STATIC_MODE ? '' : `
           <select id="dsStageSelect" class="kdh-ds-select">
             <option value="intraday" ${d.stage === 'intraday' ? 'selected' : ''}>장중 (14:45)</option>
@@ -2442,6 +2489,8 @@ function renderDailySectors() {
         `}
       </div>
     </div>
+
+    ${_buildDsCalendarHtml(dates, d.date)}
 
     <div class="kdh-ds-top3-grid">${coverCardsHtml}</div>
     <div class="kdh-ds-cover-foot">
@@ -2521,9 +2570,38 @@ function renderDailySectors() {
     </section>
   `;
 
-  if ($('dsDateSelect')) {
-    $('dsDateSelect').addEventListener('change', (e) => loadDailySectors(e.target.value));
+  if ($('btnDsCalToggle')) {
+    $('btnDsCalToggle').addEventListener('click', () => {
+      DS_CAL_OPEN = !DS_CAL_OPEN;
+      renderDailySectors();
+    });
   }
+  if ($('btnDsOlder') && olderDate) {
+    $('btnDsOlder').addEventListener('click', () => loadDailySectors(olderDate));
+  }
+  if ($('btnDsNewer') && newerDate) {
+    $('btnDsNewer').addEventListener('click', () => loadDailySectors(newerDate));
+  }
+  if ($('dsCalPrevMonth')) {
+    $('dsCalPrevMonth').addEventListener('click', () => {
+      DS_CAL_MONTH -= 1;
+      if (DS_CAL_MONTH < 1) { DS_CAL_MONTH = 12; DS_CAL_YEAR -= 1; }
+      renderDailySectors();
+    });
+  }
+  if ($('dsCalNextMonth')) {
+    $('dsCalNextMonth').addEventListener('click', () => {
+      DS_CAL_MONTH += 1;
+      if (DS_CAL_MONTH > 12) { DS_CAL_MONTH = 1; DS_CAL_YEAR += 1; }
+      renderDailySectors();
+    });
+  }
+  root.querySelectorAll('[data-ds-date]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      DS_CAL_OPEN = false;
+      loadDailySectors(btn.getAttribute('data-ds-date'));
+    });
+  });
   if ($('btnDsRefresh')) {
     $('btnDsRefresh').addEventListener('click', () => {
       const stg = ($('dsStageSelect') && $('dsStageSelect').value) || 'close';
