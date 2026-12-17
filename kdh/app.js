@@ -589,6 +589,9 @@ function renderStocksTable() {
     if (actF === 'farmland' && s.sector_class?.code !== 'farmland') return false;
     if (actF === 'buy_dip' && s.guardrail?.signal !== 'buy_dip') return false;
     if (actF === 'positive' && !['buy', 'accumulate'].includes(s.latest_action)) return false;
+    if (actF === 'pokara_double' && s.pokara?.code !== 'double_consensus') return false;
+    if (actF === 'pokara_any' && !s.pokara) return false;
+    if (actF === 'pokara_conflict' && s.pokara?.code !== 'conflict') return false;
     if (actF === 'upgraded' && s.stance_shift !== 'upgraded') return false;
     if (actF === 'danger' && !(['avoid', 'take_profit'].includes(s.latest_action) || (s.pattern_tags || []).includes('설거지경계'))) return false;
     if (actF === 'portfolio' && !getPfItem(s.name, s.ticker)) return false;
@@ -623,6 +626,10 @@ function renderStocksTable() {
     const grBadge = gr.badge
       ? `<span class="phil-pill phil-${esc(gr.severity || 'neutral')}" title="${esc(gr.advice || '')}">${esc(gr.badge)}</span>`
       : '';
+    const pk = s.pokara || null;
+    const pkBadge = pk
+      ? `<span class="phil-pill ${pk.code === 'double_consensus' ? 'phil-ok' : (pk.code === 'conflict' ? 'phil-danger' : 'phil-neutral')}" title="${esc(pk.reason || pk.latest_title || '')}">${esc(pk.label)}</span>`
+      : '';
     return `
       <tr onclick="openStockDrawer('${esc(s.name)}')">
         <td onclick="event.stopPropagation()">
@@ -633,7 +640,7 @@ function renderStocksTable() {
             ${s.is_latest_broadcast ? '<span class="badge b-buy" style="margin-right:4px;font-size:10px;">🔥 최신</span>' : ''}${esc(s.name)}
             <span style="font-size:11px;color:var(--text-muted);font-weight:400;">${esc(s.ticker)}</span>
           </div>
-          <div style="font-size:11px;color:var(--text-muted);">${esc(s.role_in_sector || '')}</div>
+          <div style="font-size:11px;color:var(--text-muted);">${esc(s.role_in_sector || '')} ${pkBadge}</div>
         </td>
         <td>
           <div>${esc(s.sector || '-')}</div>
@@ -1166,6 +1173,10 @@ window.openStockAnalysis = async function(ticker, name) {
       ${newsHtml}
     </div>
   `;
+  // NAS 포카라 DB(0.01초) 즉시 자동 조회
+  if (typeof fetchPokara === 'function') {
+    fetchPokara(name, res.kdh_stock?.sector || '', false);
+  }
 };
 
 function renderTaerinDbIntel(db, intel) {
@@ -1353,13 +1364,35 @@ window.fetchPokara = async function(name, sector, force) {
     return;
   }
   const items = res.articles || res.items || [];
+  const isNas = String(res.source || '').startsWith('nas_');
   const paywallNotice = (res.paywalled && !res.logged_in)
     ? `<div style="font-size:12px;color:var(--yellow);background:var(--yellow-soft);padding:7px 10px;border-radius:8px;margin-bottom:8px;">🔐 미로그인 상태(유료 본문 잠금)입니다. 우측 <strong>📱 인앱 QR 로그인</strong> 완료 시 전체 본문 요약이 자동 갱신됩니다.</div>`
-    : (res.logged_in ? `<div style="font-size:11.5px;color:var(--green);margin-bottom:6px;">✅ 네이버 프리미엄 세션 연결됨 · 검색어: ${esc(res.matched_query || name)}</div>` : '');
+    : (isNas
+        ? `<div style="font-size:11.5px;color:var(--green);margin-bottom:6px;">⚡ NAS 포카라 추적기 DB 연동 (${items.length}편 매칭${res.sector_fallback ? ' · 섹터 연관' : ''}) ${res.pokara_ui_url ? `· <a href="${esc(res.pokara_ui_url)}" target="_blank">포카라 추적기 열기 ↗</a>` : ''}</div>`
+        : (res.logged_in ? `<div style="font-size:11.5px;color:var(--green);margin-bottom:6px;">✅ 네이버 프리미엄 세션 연결됨 · 검색어: ${esc(res.matched_query || name)}</div>` : ''));
 
   let featuredHtml = '';
   const feat = res.featured;
-  if (feat && feat.summary && (feat.summary.lead || (feat.summary.highlights || []).length)) {
+  if (isNas && items.length) {
+    const top = items[0];
+    const kps = top.key_points || [];
+    const rks = top.risks || [];
+    featuredHtml = `
+      <div style="padding:10px 12px;border-radius:8px;background:var(--bg);border:1px solid var(--border);margin-bottom:8px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+          <a href="${esc(top.url || '#')}" target="_blank" style="font-weight:700;">📄 ${esc(top.title)}</a>
+          <div style="display:flex;gap:6px;align-items:center;">
+            ${top.sentiment ? `<span class="badge ${top.sentiment.includes('긍정') ? 'b-buy' : (top.sentiment.includes('부정') ? 'b-avoid' : 'b-watch')}">${esc(top.sentiment)}</span>` : ''}
+            ${top.date ? `<span style="font-size:11px;color:var(--text-muted);">${esc(top.date)}</span>` : ''}
+            ${top.pdf_url ? `<a href="${esc(top.pdf_url)}" target="_blank" class="btn btn-sm" style="padding:2px 7px;font-size:11px;">📕 PDF</a>` : ''}
+          </div>
+        </div>
+        ${top.summary ? `<div style="font-size:12.5px;color:var(--text);font-weight:600;margin-bottom:6px;">${esc(top.summary)}</div>` : ''}
+        ${kps.length ? `<ul style="margin:4px 0 0 16px;padding:0;font-size:12px;">${kps.slice(0, 4).map((h) => `<li style="margin-bottom:3px;">${esc(h)}</li>`).join('')}</ul>` : ''}
+        ${rks.length ? `<div style="margin-top:6px;font-size:11.5px;color:var(--up);">⚠️ 리스크: ${esc(rks.slice(0, 2).join(' / '))}</div>` : ''}
+      </div>
+    `;
+  } else if (feat && feat.summary && (feat.summary.lead || (feat.summary.highlights || []).length)) {
     const sm = feat.summary;
     featuredHtml = `
       <div style="padding:10px 12px;border-radius:8px;background:var(--bg);border:1px solid var(--border);margin-bottom:8px;">
@@ -1378,9 +1411,13 @@ window.fetchPokara = async function(name, sector, force) {
     $('anPokaraBox').innerHTML = `${paywallNotice}<div>${esc(res.summary || res.message || `'${res.matched_query || name}' 관련 포카라 글이 없습니다.`)}${linkHtml}</div>`;
     return;
   }
-  $('anPokaraBox').innerHTML = paywallNotice + featuredHtml + items.slice(0, 6).map((it) => `
+  const restItems = isNas ? items.slice(1, 6) : items.slice(0, 6);
+  $('anPokaraBox').innerHTML = paywallNotice + featuredHtml + restItems.map((it) => `
     <div style="padding:6px 0;border-bottom:1px solid var(--border);">
-      <a href="${esc(it.href || it.url || '#')}" target="_blank" style="font-weight:700;">${esc(it.title)}</a>
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;">
+        <a href="${esc(it.href || it.url || '#')}" target="_blank" style="font-weight:700;">${esc(it.title)}</a>
+        ${it.pdf_url ? `<a href="${esc(it.pdf_url)}" target="_blank" style="font-size:11px;white-space:nowrap;">📕 PDF</a>` : ''}
+      </div>
       <div style="font-size:11.5px;color:var(--text-muted);">${esc(it.date || '')}${it.date && (it.snippet || it.summary) ? ' · ' : ''}${esc((it.snippet || it.summary || '').slice(0, 140))}</div>
     </div>
   `).join('');
@@ -2609,5 +2646,35 @@ function renderDailySectors() {
     });
   }
 }
+
+/* ── NAS 자동녹취 버튼 & 포카라 딥링크(?stock=종목명) ── */
+if ($('btnNasTranscribe')) {
+  $('btnNasTranscribe').addEventListener('click', async () => {
+    const btn = $('btnNasTranscribe');
+    btn.disabled = true;
+    btn.textContent = '🎙️ NAS 감지 중...';
+    try {
+      const res = await apiPost('/api/nas/transcribe', {});
+      alert(res.message || res.error || 'NAS 무손실 녹취록 자동 감지를 시작했습니다.');
+    } catch (e) {
+      alert('NAS 자동녹취 요청 실패: ' + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '🎙️ NAS 자동녹취';
+    }
+  });
+}
+
+(function checkDeepLinkStock() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const st = (params.get('stock') || '').trim();
+    if (st) {
+      setTimeout(() => {
+        if (typeof openStockDrawer === 'function') openStockDrawer(st);
+      }, 900);
+    }
+  } catch (_) {}
+})();
 
 init();
