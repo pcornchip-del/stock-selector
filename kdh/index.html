@@ -26,8 +26,6 @@
     </div>
 
     <div class="top-actions">
-      <a id="btnOpenPokaraApp" href="https://contents.premium.naver.com/pokara/pokara61" onclick="var h=(location.hostname||'').toLowerCase(); if(h && !h.endsWith('github.io')){ this.href='http://'+h+':8090'; }" target="_blank" class="btn" style="border-color:#059669;color:#047857;font-weight:700;" title="포카라추적기 열기">🔗 포카라추적기</a>
-      <button class="btn pc-only" id="btnNasTranscribe" style="border-color:#2563eb;color:#1d4ed8;" title="PC 꺼져 있어도 NAS에서 최신 김동호 방송 자동 감지·무손실 녹취록 생성">🎙️ NAS 자동녹취</button>
       <button class="btn btn-naver-out pc-only" id="btnTopNaverLogin" title="앱 전체 공용 네이버 인앱 QR 로그인 (1회 로그인으로 모든 종목 포카라·프리미엄 공유)">🔐 네이버 QR 로그인</button>
       <button class="btn btn-primary" id="btnOpenPhilosophy" title="김동호 무손실 녹취록 15편 기반 주식투자 철학 바이블">📚 투자철학</button>
       <a href="./slides.html" target="_blank" class="btn btn-primary" style="background:#7c3aed;border-color:#7c3aed;" title="노트북LM 스타일 김동호 투자철학 10장 비주얼 슬라이드">🎞️ 철학 슬라이드</a>
@@ -134,16 +132,11 @@
               <option value="spring_greens">🌿 봄나물(주도) 섹터만</option>
               <option value="buy_dip">✅ 음선 분할 적기만</option>
               <option value="positive">적극 매수 · 분할매수</option>
-              <option value="pokara_double">🔥 포카라 더블 컨센서스만</option>
-              <option value="pokara_any">📰 포카라 교차 언급만</option>
-              <option value="pokara_conflict">⚡ 김동호×포카라 관점 충돌</option>
               <option value="upgraded">↗ 직전 대비 스탠스 상향</option>
               <option value="farmland">🌾 논밭(소외·경계) 섹터</option>
               <option value="danger">🚨 경계 · 익절 · 설거지</option>
               <option value="portfolio">⭐ 내 보유/관심 종목만</option>
             </select>
-            <button type="button" class="btn btn-sm" id="btnQuickDoubleConsensus" style="border-color:#059669;color:#047857;font-weight:700;" title="김동호 긍정/주도 + 포카라 긍정 교차 종목만 원클릭 필터">🔥 더블 컨센서스</button>
-            <button type="button" class="btn btn-sm" id="btnQuickConflict" style="border-color:#ef4444;color:#dc2626;" title="김동호 vs 포카라 관점이 엇갈리는 종목만 원클릭 필터">⚡ 관점 충돌</button>
             <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;padding:4px 8px;border:1px solid var(--border);border-radius:8px;background:var(--bg);">
               <input id="hideForbiddenFloor" type="checkbox" /> 🚫 지하2·6층(매수금지) 제외
             </label>
@@ -600,6 +593,6 @@
   </nav>
 
   <div id="toast" class="toast"></div>
-  <script src="./app.js?v=20261217a"></script>
+  <script src="./app.js?v=20261215f"></script>
 </body>
 </html>
