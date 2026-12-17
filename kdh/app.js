@@ -599,6 +599,22 @@ function renderStocksTable() {
   });
 
   $('stockCountLabel').textContent = `표시 ${filtered.length} / 전체 ${(DASH.stocks || []).length}종목`;
+  const btnDc = $('btnQuickDoubleConsensus');
+  const btnCf = $('btnQuickConflict');
+  if (btnDc) {
+    const dcCnt = (DASH.pokara_cross && DASH.pokara_cross.double_consensus_count) || (DASH.stocks || []).filter((s) => s.pokara?.code === 'double_consensus').length;
+    const isOn = actF === 'pokara_double';
+    btnDc.textContent = `🔥 더블 컨센서스 (${dcCnt})`;
+    btnDc.style.background = isOn ? '#059669' : '';
+    btnDc.style.color = isOn ? '#ffffff' : '#047857';
+  }
+  if (btnCf) {
+    const cfCnt = (DASH.pokara_cross && DASH.pokara_cross.conflict_count) || (DASH.stocks || []).filter((s) => s.pokara?.code === 'conflict').length;
+    const isOn = actF === 'pokara_conflict';
+    btnCf.textContent = `⚡ 관점 충돌 (${cfCnt})`;
+    btnCf.style.background = isOn ? '#ef4444' : '';
+    btnCf.style.color = isOn ? '#ffffff' : '#dc2626';
+  }
 
   const shiftBadge = {
     upgraded: '<span style="color:var(--up);font-size:11px;font-weight:700;">↗ 상향</span>',
@@ -2645,6 +2661,24 @@ function renderDailySectors() {
       refreshDailySectors(stg);
     });
   }
+}
+
+/* ── 원클릭 더블 컨센서스 / 관점 충돌 토글 버튼 ── */
+if ($('btnQuickDoubleConsensus')) {
+  $('btnQuickDoubleConsensus').addEventListener('click', () => {
+    const sel = $('actionFilter');
+    if (!sel) return;
+    sel.value = (sel.value === 'pokara_double') ? '' : 'pokara_double';
+    renderStocksTable();
+  });
+}
+if ($('btnQuickConflict')) {
+  $('btnQuickConflict').addEventListener('click', () => {
+    const sel = $('actionFilter');
+    if (!sel) return;
+    sel.value = (sel.value === 'pokara_conflict') ? '' : 'pokara_conflict';
+    renderStocksTable();
+  });
 }
 
 /* ── NAS 자동녹취 버튼 & 포카라 딥링크(?stock=종목명) ── */
