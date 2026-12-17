@@ -2663,6 +2663,19 @@ function renderDailySectors() {
   }
 }
 
+/* ── 포카라추적기 버튼 링크 자동 적응 (NAS/Tailscale -> :8090, GitHub Pages LTE -> 네이버 포카라) ── */
+(function setupPokaraButtonLink() {
+  const a = $('btnOpenPokaraApp');
+  if (!a) return;
+  const host = (window.location.hostname || '').toLowerCase();
+  if (host.endsWith('github.io')) {
+    a.href = 'https://contents.premium.naver.com/pokara/pokara61';
+    a.title = '모바일(LTE/5G)에서는 네이버 프리미엄 포카라 채널로 바로 이동합니다';
+  } else if (host && host !== 'localhost' && host !== '127.0.0.1') {
+    a.href = `http://${host}:8090`;
+  }
+})();
+
 /* ── 원클릭 더블 컨센서스 / 관점 충돌 토글 버튼 ── */
 if ($('btnQuickDoubleConsensus')) {
   $('btnQuickDoubleConsensus').addEventListener('click', () => {
