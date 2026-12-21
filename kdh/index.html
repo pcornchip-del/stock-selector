@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-title" content="김동호 추종" />
   <meta name="theme-color" content="#2563eb" />
   <title>김동호(투자의정석) 전용 추종 관제실 — 013</title>
-    <link rel="stylesheet" href="./styles.css?v=20261217g" />
+    <link rel="stylesheet" href="./styles.css?v=20261219a" />
 </head>
 <body class="light">
   <header class="topbar">
@@ -81,6 +81,36 @@
 
     <!-- 우측 메인 관제실 -->
     <section>
+      <!-- 메인 통합 찾아보기 & AI 물어보기 바 -->
+      <div class="card" id="mainCmdCard" style="margin-bottom:12px;padding:10px 14px;background:#ffffff;border:1px solid #dbeafe;">
+        <div style="display:grid;grid-template-columns:1fr 1.15fr;gap:10px;align-items:center;">
+          <!-- 좌: 통합 찾아보기 -->
+          <div style="position:relative;">
+            <div style="display:flex;gap:6px;align-items:center;">
+              <input id="mainFindInput" type="text" autocomplete="off" placeholder="🔍 통합 찾아보기 (전종목 · HTS메모 · 전체 녹취록 검색)..." style="flex:1;min-width:0;padding:8px 11px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;color:#0f172a;font-size:12.5px;" />
+              <button type="button" class="btn btn-sm" id="btnMainFindGo" style="white-space:nowrap;border-color:#2563eb;color:#1d4ed8;font-weight:700;">찾기</button>
+            </div>
+            <div id="mainFindResult" style="display:none;position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:45;background:#ffffff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 10px 28px rgba(15,23,42,0.14);max-height:420px;overflow-y:auto;padding:10px;"></div>
+          </div>
+          <!-- 우: AI 물어보기 -->
+          <div style="display:flex;gap:6px;align-items:center;">
+            <input id="mainAskInput" type="text" autocomplete="off" placeholder="💬 김동호 AI에게 물어보기 (예: 보안주 언제까지 봐야 해? / 오늘 눌림목 추천)..." style="flex:1;min-width:0;padding:8px 11px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;color:#0f172a;font-size:12.5px;" />
+            <button type="button" class="btn btn-sm btn-primary" id="btnMainAskGo" style="white-space:nowrap;font-weight:700;">💬 물어보기</button>
+          </div>
+        </div>
+        <!-- AI 답변 인라인 카드 -->
+        <div id="mainAskAnswerBox" style="display:none;margin-top:10px;padding:12px 14px;background:#f8fafc;border:1px solid #bfdbfe;border-left:4px solid #2563eb;border-radius:8px;color:#0f172a;font-size:13px;line-height:1.65;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid #e2e8f0;">
+            <strong id="mainAskQTitle" style="color:#1d4ed8;font-size:12.5px;">💬 AI 답변</strong>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="btn btn-sm" onclick="openModal('coachModalBackdrop')">대화창 열기</button>
+              <button type="button" class="btn btn-sm" onclick="$('mainAskAnswerBox').style.display='none'">✕ 닫기</button>
+            </div>
+          </div>
+          <div id="mainAskAnswerBody"></div>
+        </div>
+      </div>
+
       <!-- 상단: 김동호 매크로 & 300/600일선 관제판 -->
       <div class="card">
         <div class="card-head">
@@ -101,8 +131,9 @@
         </div>
       </div>
 
-      <!-- 메인 6탭 -->
+      <!-- 메인 7탭 -->
       <nav class="tabs">
+        <button class="tab-btn" data-tab="today-briefing" style="font-weight:700;">📰 오늘의 브리핑</button>
         <button class="tab-btn active" data-tab="stocks">📊 종목 추종 보드</button>
         <button class="tab-btn" data-tab="daily-sectors">🔥 오늘의 주도 섹터</button>
         <button class="tab-btn" data-tab="virtual-pf">🎯 가상 김동호 포트폴리오</button>
@@ -110,6 +141,13 @@
         <button class="tab-btn" data-tab="backtest">🏆 실전 성과 백테스트</button>
         <button class="tab-btn" data-tab="portfolio">💼 내 포트폴리오</button>
       </nav>
+
+      <!-- TAB: 오늘의 브리핑 (신규 종목 최상단 + 섹터별 정리 + 누적 섹터 재배치) -->
+      <div id="tab-today-briefing" class="tab-pane">
+        <div id="todayBriefingRoot" style="background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:16px;color:#111827;">
+          <div style="padding:24px;text-align:center;color:#64748b;">오늘의 브리핑 데이터를 불러오는 중...</div>
+        </div>
+      </div>
 
       <!-- TAB: 오늘의 주도 섹터 (김동호 스타일 1:1 리포트) -->
       <div id="tab-daily-sectors" class="tab-pane">
@@ -560,13 +598,24 @@
       </div>
       <div style="display:grid;grid-template-columns:310px minmax(0,1fr);gap:14px;min-height:480px;">
         <div style="border-right:1px solid var(--border);padding-right:10px;max-height:70vh;overflow-y:auto;">
-          <div style="font-size:12px;font-weight:700;color:var(--text-muted);margin-bottom:8px;">보관된 김동호 녹취록 목록</div>
+          <div style="font-size:12px;font-weight:700;color:var(--text-muted);margin-bottom:6px;">보관된 김동호 녹취록 목록</div>
+          <div style="display:flex;gap:4px;margin-bottom:8px;">
+            <input id="trGlobalSearchInput" type="text" placeholder="🔍 전체 녹취록 검색 (종목·키워드)..." style="flex:1;min-width:0;padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#ffffff;color:#0f172a;font-size:12px;" />
+            <button type="button" class="btn btn-sm" id="btnTrGlobalSearchClear" style="display:none;padding:2px 7px;" title="검색 초기화">✕</button>
+          </div>
           <div id="trViewerList" style="display:flex;flex-direction:column;gap:7px;"></div>
         </div>
         <div style="display:flex;flex-direction:column;max-height:70vh;">
-          <div id="trViewerHead" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding-bottom:8px;border-bottom:1px solid var(--border);margin-bottom:10px;">
+          <div id="trViewerHead" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding-bottom:8px;border-bottom:1px solid var(--border);margin-bottom:8px;">
             <strong id="trViewerDocTitle">좌측에서 녹취록을 선택하세요</strong>
             <div id="trViewerDocActions" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+          </div>
+          <div id="trDocFindBar" style="display:flex;align-items:center;gap:6px;margin-bottom:8px;padding:5px 8px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:7px;">
+            <input id="trDocFindInput" type="text" placeholder="🔎 이 녹취록 본문 내 찾기 (Enter로 다음 이동)..." style="flex:1;min-width:140px;padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#ffffff;color:#0f172a;font-size:12px;" />
+            <span id="trDocFindCount" style="font-size:11.5px;color:#64748b;min-width:46px;text-align:center;"></span>
+            <button type="button" class="btn btn-sm" id="btnTrFindPrev" title="이전 일치 항목">▲</button>
+            <button type="button" class="btn btn-sm" id="btnTrFindNext" title="다음 일치 항목">▼</button>
+            <button type="button" class="btn btn-sm" id="btnTrFindClear" title="찾기 지우기">✕</button>
           </div>
           <div id="trViewerContent" style="flex:1;overflow-y:auto;line-height:1.7;padding-right:6px;"></div>
         </div>
@@ -765,7 +814,41 @@
     </div>
   </div>
 
+  <!-- 간편 차트 모달 -->
+  <div id="quickChartModalBackdrop" class="modal-backdrop" onclick="if(event.target===this)closeModal('quickChartModalBackdrop')">
+    <div class="modal qc-modal">
+      <div class="modal-head">
+        <div class="qc-head-title">
+          <strong id="qcTitle">📈 간편 차트</strong>
+          <span id="qcCode" class="vpf-st-code"></span>
+          <span id="qcPriceBadge" class="qc-price-badge"></span>
+        </div>
+        <div class="qc-head-actions">
+          <div class="qc-tf-group">
+            <button type="button" class="btn btn-sm btn-primary" id="qcBtnDay" onclick="switchQuickChartTf('day')">일봉</button>
+            <button type="button" class="btn btn-sm" id="qcBtnWeek" onclick="switchQuickChartTf('week')">주봉</button>
+          </div>
+          <button type="button" class="btn btn-sm" id="qcBtnDeep" onclick="openDeepFromQuickChart()">🔍 심층분석</button>
+          <a id="qcNaverLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-sm">네이버 ↗</a>
+          <button type="button" class="btn btn-sm" onclick="closeModal('quickChartModalBackdrop')">✕</button>
+        </div>
+      </div>
+      <div id="qcHoverBar" class="qc-hover-bar">캔들 위에 마우스를 올리면 일자별 시가·고가·저가·종가·거래량을 확인할 수 있습니다.</div>
+      <div id="qcChartBox" class="qc-chart-box">
+        <div class="qc-loading">차트 불러오는 중...</div>
+      </div>
+      <div id="qcLegendBar" class="qc-legend-bar">
+        <span class="qc-leg-item"><i style="background:#ef4444;"></i>양봉</span>
+        <span class="qc-leg-item"><i style="background:#3b82f6;"></i>음봉</span>
+        <span class="qc-leg-item"><i style="background:#10b981;"></i>5일선</span>
+        <span class="qc-leg-item"><i style="background:#f59e0b;"></i>20일선</span>
+        <span class="qc-leg-item"><i style="background:#8b5cf6;"></i>60일선</span>
+      </div>
+      <div id="qcStatsRow" class="qc-stats-row"></div>
+    </div>
+  </div>
+
   <div id="toast" class="toast"></div>
-  <script src="./app.js?v=20261218f"></script>
+  <script src="./app.js?v=20261219d"></script>
 </body>
 </html>
