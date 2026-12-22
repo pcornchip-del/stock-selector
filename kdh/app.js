@@ -4118,6 +4118,80 @@ let TB_BOARD_DATA = null;
 let TB_PULLBACK_DATA = null;
 let TB_SCORECARD_DATA = null;
 let TB_SEARCH = '';
+let TB_LIVE_QUOTES = {};
+
+function _getTbQuote(s) {
+  if (!s) return null;
+  if (s.cur_price !== undefined && s.cur_price !== null) {
+    return {
+      price: s.cur_price,
+      change_pct: s.cur_change_pct ?? s.day_change_pct ?? null,
+      candle_type: s.candle_type || '',
+    };
+  }
+  const live = TB_LIVE_QUOTES[s.name] || (s.code && TB_LIVE_QUOTES[s.code]);
+  if (live && live.price !== undefined && live.price !== null) {
+    return {
+      price: live.price,
+      change_pct: live.change_pct ?? null,
+      candle_type: live.candle_type || '',
+    };
+  }
+  const dashStocks = (DASH && DASH.stocks) || [];
+  const hit = dashStocks.find((d) => (s.code && d.ticker === s.code) || (s.name && d.name === s.name));
+  if (hit && hit.price !== undefined && hit.price !== null) {
+    return {
+      price: hit.price,
+      change_pct: hit.change_pct ?? null,
+      candle_type: hit.candle_type || '',
+    };
+  }
+  return null;
+}
+
+function _tbQuoteBadgeHtml(s, compact = false) {
+  const q = _getTbQuote(s);
+  if (!q || q.price === null || q.price === undefined) return '';
+  const chg = q.change_pct !== null && q.change_pct !== undefined && !Number.isNaN(Number(q.change_pct)) ? Number(q.change_pct) : null;
+  const isUp = chg !== null && chg > 0;
+  const isDown = chg !== null && chg < 0;
+  const bg = isUp ? '#fef2f2' : (isDown ? '#eff6ff' : '#f8fafc');
+  const border = isUp ? '#fecaca' : (isDown ? '#bfdbfe' : '#cbd5e1');
+  const col = isUp ? '#dc2626' : (isDown ? '#2563eb' : '#334155');
+  const priceStr = `${Number(q.price).toLocaleString('ko-KR')}원`;
+  const chgStr = chg !== null ? ` ${chg > 0 ? '+' : ''}${chg.toFixed(2)}%` : '';
+  const pad = compact ? '1px 6px' : '2px 8px';
+  const fs = compact ? '11.5px' : '12px';
+  return `<span style="display:inline-flex;align-items:center;gap:3px;padding:${pad};border-radius:6px;background:${bg};border:1px solid ${border};color:${col};font-size:${fs};font-weight:700;white-space:nowrap;">${priceStr}${chgStr}</span>`;
+}
+
+async function _hydrateTbQuotes(stocks, onDone) {
+  if (STATIC_MODE || !Array.isArray(stocks) || !stocks.length) return;
+  const missing = [];
+  const seen = new Set();
+  for (const s of stocks) {
+    if (!s || !s.name || seen.has(s.name)) continue;
+    if (s.sector === '해외 증시 참고주 (미국)') continue;
+    if (_getTbQuote(s)) continue;
+    seen.add(s.name);
+    missing.push(s.name);
+  }
+  if (!missing.length) return;
+  try {
+    const res = await apiGet(`/api/vc-quotes?names=${encodeURIComponent(missing.slice(0, 40).join(','))}`);
+    if (res && res.ok && res.quotes) {
+      let updated = false;
+      Object.entries(res.quotes).forEach(([nm, q]) => {
+        if (q && q.price !== undefined && q.price !== null) {
+          TB_LIVE_QUOTES[nm] = q;
+          if (q.ticker) TB_LIVE_QUOTES[q.ticker] = q;
+          updated = true;
+        }
+      });
+      if (updated && typeof onDone === 'function') onDone();
+    }
+  } catch (e) {}
+}
 
 window.loadTodayBriefingTab = async function() {
   if (TB_MODE === 'board') {
@@ -4176,6 +4250,14 @@ window.loadDailyBriefingView = async function(dateStr = '') {
   TB_DAILY_DATA = res;
   TB_DATE = res.date;
   renderTodayBriefingDaily();
+  const allDaily = [
+    ...(res.top_picks || []),
+    ...(res.new_stocks || []),
+    ...((res.sector_groups || []).flatMap((g) => g.stocks || [])),
+  ];
+  _hydrateTbQuotes(allDaily, () => {
+    if (TB_MODE === 'daily' && TB_DAILY_DATA === res) renderTodayBriefingDaily();
+  });
 };
 
 window.loadBriefingSectorBoard = async function() {
@@ -4190,6 +4272,10 @@ window.loadBriefingSectorBoard = async function() {
   }
   TB_BOARD_DATA = res;
   renderBriefingSectorBoard();
+  const allBoard = (res.sector_groups || []).flatMap((g) => g.stocks || []);
+  _hydrateTbQuotes(allBoard, () => {
+    if (TB_MODE === 'board' && TB_BOARD_DATA === res) renderBriefingSectorBoard();
+  });
 };
 
 window.moveBriefingStockSector = async function(stockName, newSector) {
@@ -4330,6 +4416,7 @@ function _tbStockCardHtml(s, sectorsCatalog, dateStr, isNewHighlight = false) {
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
           <strong style="font-size:14.5px;color:#0f172a;cursor:pointer;" onclick="openStockAnalysis('${esc(s.code || '')}','${esc(nm)}')">${esc(nm)}<span style="color:#475569;font-weight:600;font-size:12.5px;">${esc(cd)}</span></strong>
+          ${_tbQuoteBadgeHtml(s)}
           ${quickChartBtnHtml(s.code, nm)}
           <span style="padding:2px 7px;border-radius:999px;background:#f1f5f9;color:#334155;font-size:11px;font-weight:600;">${esc(s.sector || '')}</span>
           ${s.is_new ? `<span style="padding:2px 7px;border-radius:999px;background:#dbeafe;color:#1d4ed8;font-size:11px;font-weight:700;">🆕 ${esc(dateStr.slice(5))} 처음 언급</span>` : ''}
@@ -4363,7 +4450,7 @@ window.renderTodayBriefingDaily = function() {
     <div style="margin-bottom:18px;padding:14px;background:#fffbeb;border:1px solid #fcd34d;border-left:4px solid #d97706;border-radius:10px;">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:6px;">
         <h3 style="margin:0;font-size:15.5px;color:#92400e;">🔥 오늘의 김동호 강력 픽 Top ${topPicks.length} (언급 강도·신선도 최우선)</h3>
-        <span style="font-size:12px;color:#78350f;">67종목 중 김동호가 가장 강하게 강조한 핵심 후보만 압축했습니다</span>
+        <span style="font-size:12px;color:#78350f;">${d.total_count || topPicks.length}종목 중 김동호가 가장 강하게 강조한 핵심 후보만 압축했습니다</span>
       </div>
       <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px;">
         ${topPicks.map((s, idx) => {
@@ -4373,16 +4460,17 @@ window.renderTodayBriefingDaily = function() {
           const cd = s.code ? `(${s.code})` : '';
           return `
             <div style="background:#ffffff;border:1px solid #fde68a;border-radius:9px;padding:11px 12px;">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;">
-                <div style="cursor:pointer;" onclick="openStockAnalysis('${esc(s.code || '')}','${esc(s.name)}')">
-                  <span style="display:inline-block;width:20px;height:20px;line-height:20px;text-align:center;border-radius:999px;background:#d97706;color:#ffffff;font-size:11px;font-weight:800;margin-right:5px;">${idx + 1}</span>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;flex-wrap:wrap;">
+                <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;cursor:pointer;" onclick="openStockAnalysis('${esc(s.code || '')}','${esc(s.name)}')">
+                  <span style="display:inline-block;width:20px;height:20px;line-height:20px;text-align:center;border-radius:999px;background:#d97706;color:#ffffff;font-size:11px;font-weight:800;margin-right:2px;">${idx + 1}</span>
                   <strong style="font-size:14.5px;color:#0f172a;">${esc(s.name)}</strong>
                   ${quickChartBtnHtml(s.code, s.name, true)}
                   <span style="font-size:12px;color:#64748b;">${esc(cd)}</span>
                 </div>
-                <span style="font-size:11px;padding:2px 6px;border-radius:999px;background:#f1f5f9;color:#334155;font-weight:600;">${esc(s.sector || '')}</span>
+                ${_tbQuoteBadgeHtml(s, true)}
               </div>
-              <div style="margin-bottom:5px;display:flex;gap:4px;flex-wrap:wrap;">
+              <div style="margin-bottom:5px;display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
+                <span style="font-size:11px;padding:2px 6px;border-radius:999px;background:#f1f5f9;color:#334155;font-weight:600;">${esc(s.sector || '')}</span>
                 <span style="font-size:11px;padding:2px 7px;border-radius:6px;background:${actBg};color:${actCol};font-weight:700;">${esc(s.action_label || '')}</span>
                 ${(s.conviction_reasons || []).map((r) => `<span style="font-size:10.5px;padding:2px 6px;border-radius:6px;background:#fff7ed;color:#c2410c;border:1px solid #fed7aa;">${esc(r)}</span>`).join('')}
               </div>
@@ -4422,12 +4510,13 @@ window.renderTodayBriefingDaily = function() {
     `;
   }).join('');
 
+  const priceTs = d.prices_updated_at || (DASH && DASH.prices_updated_at) || '';
   root.innerHTML = `
     ${_tbHeaderHtml()}
     <div style="margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
       <div>
         <strong style="font-size:15px;color:#0f172a;">${esc(d.date)} · ${esc(d.title)}</strong>
-        <span style="margin-left:8px;font-size:12px;color:#64748b;">총 ${d.total_count}종목 · 신규 ${d.new_count}종목 · ${esc(d.engine || '')}</span>
+        <span style="margin-left:8px;font-size:12px;color:#64748b;">총 ${d.total_count}종목 · 신규 ${d.new_count}종목 · ${esc(d.engine || '')}${priceTs ? ` · 시세 ${esc(priceTs)}` : ''}</span>
       </div>
     </div>
     ${topPickBlock}
@@ -4461,10 +4550,11 @@ window.renderBriefingSectorBoard = function() {
         ${list.length ? list.map((s) => `
           <div style="background:#ffffff;border:1px solid ${s.is_new_latest ? '#93c5fd' : '#e2e8f0'};border-radius:8px;padding:8px 10px;margin-bottom:6px;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-              <div style="cursor:pointer;" onclick="openStockAnalysis('${esc(s.code || '')}','${esc(s.name)}')">
+              <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;cursor:pointer;" onclick="openStockAnalysis('${esc(s.code || '')}','${esc(s.name)}')">
                 <strong style="font-size:13px;color:#0f172a;">${esc(s.name)}</strong>
                 ${s.code ? `<span style="font-size:11px;color:#64748b;">(${esc(s.code)})</span>` : ''}
-                ${s.is_new_latest ? '<span style="margin-left:4px;font-size:10.5px;padding:1px 5px;border-radius:4px;background:#dbeafe;color:#1d4ed8;font-weight:700;">🆕신규</span>' : ''}
+                ${_tbQuoteBadgeHtml(s, true)}
+                ${s.is_new_latest ? '<span style="margin-left:2px;font-size:10.5px;padding:1px 5px;border-radius:4px;background:#dbeafe;color:#1d4ed8;font-weight:700;">🆕신규</span>' : ''}
               </div>
               <span style="font-size:11px;color:#475569;white-space:nowrap;">${s.appear_count}회 · ${esc((s.last_seen || '').slice(5))}</span>
             </div>
