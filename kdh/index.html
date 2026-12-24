@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-title" content="김동호 추종" />
   <meta name="theme-color" content="#2563eb" />
   <title>김동호(투자의정석) 전용 추종 관제실 — 013</title>
-    <link rel="stylesheet" href="./styles.css?v=20261219a" />
+    <link rel="stylesheet" href="./styles.css?v=20261224g" />
 </head>
 <body class="light">
   <header class="topbar">
@@ -131,8 +131,8 @@
         </div>
       </div>
 
-      <!-- 메인 7탭 -->
-      <nav class="tabs">
+      <!-- 메인 7탭 (드래그로 순서 자유 변경 가능) -->
+      <nav class="tabs" id="mainTabsNav">
         <button class="tab-btn" data-tab="today-briefing" style="font-weight:700;">📰 오늘의 브리핑</button>
         <button class="tab-btn active" data-tab="stocks">📊 종목 추종 보드</button>
         <button class="tab-btn" data-tab="daily-sectors">🔥 오늘의 주도 섹터</button>
@@ -140,6 +140,7 @@
         <button class="tab-btn" data-tab="rotation">🔄 순환매 로드맵 & 밸류체인</button>
         <button class="tab-btn" data-tab="backtest">🏆 실전 성과 백테스트</button>
         <button class="tab-btn" data-tab="portfolio">💼 내 포트폴리오</button>
+        <button type="button" class="tab-reset-btn" id="btnResetTabOrder" title="메뉴 순서를 기본값으로 초기화 (탭을 드래그해서 순서를 바꿀 수 있습니다)">↺</button>
       </nav>
 
       <!-- TAB: 오늘의 브리핑 (신규 종목 최상단 + 섹터별 정리 + 누적 섹터 재배치) -->
@@ -215,6 +216,7 @@
               <div class="vpf-sub" id="vpfSubText">방송 녹취록·브리핑 전수 취합 기반 가상 모델 포트폴리오 · 종목 클릭 시 심층분석 모달 오픈</div>
             </div>
             <div class="vpf-kairos-bar">
+              <button class="btn pc-only" id="btnVpfTrendScan" style="border-color:#2563eb;color:#1d4ed8;background:#eff6ff;font-weight:700;" title="가상 포트폴리오 전체 종목의 주봉 4·13·26·52주 정배열 초기 & 출발자리 즉시 스캔 (+ 텔레그램 알림)">🚀 주봉 출발자리 스캔</button>
               <button class="btn pc-only" id="btnOpenVpfAddSector" style="border-color:#059669;color:#047857;font-weight:700;">➕ 새 섹터 추가</button>
               <a class="btn btn-primary" href="/api/kairos-txt?scope=grouped" download>📥 카이로스 통합 TXT (추천)</a>
               <a class="btn" href="/api/kairos-txt?scope=all" download>📥 단일그룹 전체 TXT (49종목)</a>
@@ -235,6 +237,9 @@
 
           <div id="vpfPrinciples" class="vpf-principles"></div>
 
+          <!-- 🚀 주봉 정배열 출발자리 요약 스트립 (한규범 4·13·26·52주 + 올투 출발자리) -->
+          <div id="vpfTrendSummaryStrip" class="vpf-trend-strip hidden"></div>
+
           <!-- 섹터별 비중 시각화 바 -->
           <div class="vpf-alloc-wrap">
             <div class="vpf-alloc-head">
@@ -254,6 +259,14 @@
               <option value="hold">🟣 핵심 보유 (대장주)</option>
               <option value="watch">🟡 1월 중순·돌파 대기</option>
               <option value="trim">🟠 슈팅 시 부분 차익</option>
+            </select>
+            <select id="vpfTrendFilter" title="주봉 4·13·26·52주 정배열 출발자리 상태별 필터">
+              <option value="">전체 주봉 상태</option>
+              <option value="actionable">🚀 출발자리 + 🔵 정배열 초기만</option>
+              <option value="launch">🚀 출발자리 포착만</option>
+              <option value="early_aligned">🔵 주봉 정배열 초기만</option>
+              <option value="imminent">🟡 정배열 임박 (매수대기)만</option>
+              <option value="cp_warn">🔴 CP·둔화 경고만</option>
             </select>
             <span id="vpfCountLabel" class="vpf-count-label"></span>
           </div>
@@ -579,6 +592,36 @@
         </div>
         <button class="btn btn-primary" id="btnSaveSettings">💾 설정 저장</button>
       </div>
+
+      <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;" />
+      <div style="font-weight:700;font-size:13px;margin-bottom:8px;color:#0f172a;">📱 주봉 정배열 출발자리 텔레그램 알림 설정</div>
+      <div id="tgSettingsStatus" style="font-size:11.5px;margin-bottom:8px;padding:7px 9px;background:#f8fafc;border-radius:8px;border:1px solid #e2e8f0;color:#334155;">로딩 중...</div>
+      <div class="form-group" style="margin-bottom:8px;">
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+          <input id="setTgEnabled" type="checkbox" /> <strong>텔레그램 자동 알림 활성화</strong> (장중 10:00·14:45 / 종가 15:40 / 토 09:00 주봉확정)
+        </label>
+      </div>
+      <div class="form-group" style="margin-bottom:8px;">
+        <label>Telegram Bot Token (새로 입력 시에만 변경 · @BotFather 발급)</label>
+        <input id="setTgBotToken" type="password" placeholder="123456789:AAH..." />
+      </div>
+      <div class="form-group" style="margin-bottom:8px;">
+        <label>Telegram Chat ID (내 채팅 ID · @userinfobot 확인)</label>
+        <input id="setTgChatId" type="text" placeholder="예: 123456789" />
+      </div>
+      <div class="form-group" style="margin-bottom:10px;">
+        <label>알림 수신 대상 (동일 종목·단계는 주간 1회 중복 방지)</label>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;font-size:12px;margin-top:4px;">
+          <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;"><input id="setTgNotifyLaunch" type="checkbox" checked /> 🚀 출발자리 포착</label>
+          <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;"><input id="setTgNotifyEarly" type="checkbox" checked /> 🔵 주봉 정배열 초기</label>
+          <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;"><input id="setTgNotifyImminent" type="checkbox" /> 🟡 정배열 임박</label>
+          <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;"><input id="setTgNotifyCp" type="checkbox" /> 🔴 CP·둔화 경고</label>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+        <button class="btn btn-sm" id="btnTestTelegram" style="border-color:#0284c7;color:#0369a1;font-weight:700;">📨 테스트 메시지 발송</button>
+        <button class="btn btn-primary btn-sm" id="btnSaveTelegram">💾 텔레그램 설정 저장</button>
+      </div>
     </div>
   </div>
 
@@ -848,7 +891,121 @@
     </div>
   </div>
 
+  <!-- 모달 14: ✏️ 가상 포트폴리오 종목 편집 · 방송 메모 -->
+  <div id="vpfEditStockModalBackdrop" class="modal-backdrop" onclick="if(event.target===this)closeModal('vpfEditStockModalBackdrop')">
+    <div class="modal" style="width:min(580px,95vw);background:#ffffff;color:#111827;">
+      <div class="modal-head">
+        <strong id="vpfEditStockTitle">✏️ 종목 편집 · 방송 메모</strong>
+        <button type="button" class="btn btn-sm" onclick="closeModal('vpfEditStockModalBackdrop')">✕</button>
+      </div>
+      <input type="hidden" id="vpfEditOrigSector" />
+      <input type="hidden" id="vpfEditOrigName" />
+      <input type="hidden" id="vpfEditOrigTicker" />
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;">
+        <div class="form-group" style="margin:0;">
+          <label>소속 섹터 (다른 섹터로 이동 가능)</label>
+          <select id="vpfEditSector"></select>
+        </div>
+        <div class="form-group" style="margin:0;">
+          <label>시그널 구분</label>
+          <select id="vpfEditBadge">
+            <option value="buy">매수 유망 (초록)</option>
+            <option value="hold">핵심 보유 · 대장 (보라)</option>
+            <option value="acc">분할 매집 (파랑)</option>
+            <option value="watch">눌림목 · 관찰 (주황)</option>
+            <option value="trim">주의 · 분할익절 (빨강)</option>
+          </select>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;">
+        <div class="form-group" style="margin:0;">
+          <label>역할 라벨 (예: 원전 대장주)</label>
+          <input id="vpfEditRole" type="text" placeholder="예: 원전 대장주 (12/23 방송)" />
+        </div>
+        <div class="form-group" style="margin:0;">
+          <label>목표가 / 타점</label>
+          <input id="vpfEditTarget" type="text" placeholder="예: 1차 목표 / 눌림목 공략" />
+        </div>
+      </div>
+      <div class="form-group" style="margin-bottom:12px;">
+        <label>기본 설명</label>
+        <textarea id="vpfEditDesc" rows="2" placeholder="종목 핵심 요약" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px;background:#ffffff;color:#0f172a;font-family:inherit;font-size:12.5px;"></textarea>
+      </div>
+      <div class="vpf-memo-editor-box">
+        <div class="vpf-memo-editor-head">
+          <strong>📝 방송 내용 직접 메모</strong>
+          <span style="font-size:11.5px;color:#64748b;">날짜별로 누적 기록 · 자동 동기화 시에도 유지</span>
+        </div>
+        <div class="vpf-memo-add-row">
+          <input id="vpfEditNewMemoDate" type="date" style="width:142px;flex-shrink:0;" />
+          <input id="vpfEditNewMemoText" type="text" placeholder="예: 12/23 방송에서 원전 대장으로 언급, 눌림목 공략" />
+          <button type="button" class="btn btn-sm btn-primary" id="btnVpfEditAddMemo" style="flex-shrink:0;">➕ 추가</button>
+        </div>
+        <div id="vpfEditMemoList" class="vpf-memo-edit-list"></div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+        <button type="button" class="btn" onclick="closeModal('vpfEditStockModalBackdrop')">취소</button>
+        <button type="button" class="btn btn-primary" id="btnVpfEditStockSave">💾 변경사항 저장</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 모달 15: 📝 섹터 방송 메모 · 요약 편집 -->
+  <div id="vpfEditSectorModalBackdrop" class="modal-backdrop" onclick="if(event.target===this)closeModal('vpfEditSectorModalBackdrop')">
+    <div class="modal" style="width:min(580px,95vw);background:#ffffff;color:#111827;">
+      <div class="modal-head">
+        <strong id="vpfEditSectorTitle">📝 섹터 방송 메모 · 요약 편집</strong>
+        <button type="button" class="btn btn-sm" onclick="closeModal('vpfEditSectorModalBackdrop')">✕</button>
+      </div>
+      <input type="hidden" id="vpfEditSectorSlug" />
+      <div style="display:grid;grid-template-columns:72px 1fr;gap:10px;margin-bottom:10px;">
+        <div class="form-group" style="margin:0;">
+          <label>아이콘</label>
+          <input id="vpfEditSectorIcon" type="text" placeholder="🧠" style="text-align:center;" />
+        </div>
+        <div class="form-group" style="margin:0;">
+          <label>섹터 이름</label>
+          <input id="vpfEditSectorName" type="text" placeholder="예: AI 소프트웨어 · SI" />
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 96px;gap:10px;margin-bottom:10px;">
+        <div class="form-group" style="margin:0;">
+          <label>타이밍 · 모멘텀 배지</label>
+          <input id="vpfEditSectorTiming" type="text" placeholder="예: 미국 원전·SMR 수주 랠리" />
+        </div>
+        <div class="form-group" style="margin:0;">
+          <label>비중(%)</label>
+          <input id="vpfEditSectorWeight" type="number" min="0" max="100" />
+        </div>
+      </div>
+      <div class="form-group" style="margin-bottom:12px;">
+        <label>섹터 요약 설명</label>
+        <textarea id="vpfEditSectorThesis" rows="2" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px;background:#ffffff;color:#0f172a;font-family:inherit;font-size:12.5px;"></textarea>
+      </div>
+      <div class="form-group" style="margin-bottom:12px;">
+        <label>📌 섹터 자유 메모 (전략 · 개인 정리 노트)</label>
+        <textarea id="vpfEditSectorMemo" rows="4" placeholder="이 섹터에 대한 내 생각, 매매 전략, 대장주 변화, 체크포인트 등을 자유롭게 적어두세요 (여러 줄 가능)" style="width:100%;padding:8px 10px;border:1px solid #93c5fd;border-radius:8px;background:#f8fbff;color:#0f172a;font-family:inherit;font-size:12.5px;line-height:1.55;"></textarea>
+      </div>
+      <div class="vpf-memo-editor-box">
+        <div class="vpf-memo-editor-head">
+          <strong>📝 섹터 방송 내용 메모</strong>
+          <span style="font-size:11.5px;color:#64748b;">방송 날짜별 핵심 코멘트 직접 기록</span>
+        </div>
+        <div class="vpf-memo-add-row">
+          <input id="vpfEditSecNewMemoDate" type="date" style="width:142px;flex-shrink:0;" />
+          <input id="vpfEditSecNewMemoText" type="text" placeholder="예: 12/23 방송 — 원전 대장은 한전기술, 베트남 원전 수주 기대" />
+          <button type="button" class="btn btn-sm btn-primary" id="btnVpfEditSecAddMemo" style="flex-shrink:0;">➕ 추가</button>
+        </div>
+        <div id="vpfEditSecMemoList" class="vpf-memo-edit-list"></div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+        <button type="button" class="btn" onclick="closeModal('vpfEditSectorModalBackdrop')">취소</button>
+        <button type="button" class="btn btn-primary" id="btnVpfEditSectorSave">💾 섹터 저장</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast"></div>
-  <script src="./app.js?v=20261222a"></script>
+  <script src="./app.js?v=20261224h"></script>
 </body>
 </html>
